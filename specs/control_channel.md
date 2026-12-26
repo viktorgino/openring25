@@ -179,7 +179,7 @@ A sender reads the returned flag as follows.
 
 ## 7. Addressing
 
-Addresses are 16 bits. The four uppermost bits are not in use (`SOURCED` `BOOK` p. 109). `BOOK` takes this table from MOST Specification 3.0. `SPEC25` Table 3-7, p. 118, has the same ranges, but does not split `0x0300..0x03FF` any further. It names `0x03C8` as a broadcast address (p. 28) and does not mention `0x03FF`.
+Addresses are 16 bits. The four uppermost bits are not in use (`SOURCED` `BOOK` p. 109). `BOOK` takes this table from MOST Specification 3.0. `SPEC25` Table 3-7, p. 118, has the same ranges, but does not split `0x0300..0x03FF` any further. It names `0x03C8` as a broadcast address (p. 28) and does not call `0x03FF` one.
 
 | Range | Use | Accepted by an OpenRing25 receiver when | Source |
 | :--- | :--- | :--- | :--- |

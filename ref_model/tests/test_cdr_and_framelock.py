@@ -62,7 +62,7 @@ def _build_3block_stream(seed: int = 25) -> tuple[list[Or25Frame], list[int], Or
             f_uis, prev_ui = frame.encode_uis(prev_ui=prev_ui)
             all_uis.extend(f_uis)
 
-    # Append 2 trailing guard frames so oversampled stream covers Frame 47 completion even at -200 ppm
+    # Append 2 trailing guard frames so oversampled stream covers Frame 47 completion even at -1100 ppm
     for k in range(2):
         guard = Or25Frame(
             preamble=PreambleType.BLOCK if k == 0 else PreambleType.FRAME,
@@ -113,8 +113,9 @@ def test_cdr_zero_ppm_across_all_initial_sampling_phases(initial_phase_ui: float
         assert target_frame in decoded_frames
 
 
-@pytest.mark.parametrize("ppm_offset", [200.0, -200.0])
-def test_cdr_tracks_plus_and_minus_200_ppm_with_wraparound(ppm_offset: float) -> None:
+# A ring may be off by 1000 ppm (specs/phy_layer.md section 3), the local reference by 100 ppm
+@pytest.mark.parametrize("ppm_offset", [200.0, -200.0, 1100.0, -1100.0])
+def test_cdr_tracks_frequency_offset_with_wraparound(ppm_offset: float) -> None:
     frames, tx_uis, blk1, blk2 = _build_3block_stream(seed=42)
     rx_q_stream = synthesize_quad_oversampled_stream(
         tx_uis, ppm_offset=ppm_offset, initial_phase_ui=0.18

@@ -4,7 +4,7 @@ An open-source, clean-room FPGA transceiver compatible with the MOST25 physical 
 
 > **Trademark & Clean-Room Notice:** "MOST" is a registered trademark of the MOST Cooperation. OpenRing25 is an independent, clean-room implementation that uses only public documents, off-the-shelf component datasheets, and open-source standards. No NDA-protected, leaked, or proprietary commercial INIC materials are used. See [plans/ORCHESTRATOR.md](plans/ORCHESTRATOR.md) and [AGENTS.md](AGENTS.md) for the full clean-room policy.
 
-> **Compatibility status:** Not yet confirmed on real MOST25 equipment. Some wire-level values, including the preamble waveforms and the control channel CRC, have no public source and are assumptions. Every value in `specs/` is marked by source; see [specs/SOURCES.md](specs/SOURCES.md).
+> **Compatibility status:** Not yet confirmed on real MOST25 equipment. The frame and block preambles match a published measurement of a MOST25 ring, but some wire-level values, including the bit order and the control channel CRC, have no public source and are assumptions. Every value in `specs/` is marked by source; see [specs/SOURCES.md](specs/SOURCES.md).
 
 ## Repository Layout
 

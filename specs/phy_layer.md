@@ -2,7 +2,7 @@
 # OpenRing25 Physical Layer Specification (`or25_phy`)
 
 **Document ID:** `OR25-SPEC-PHY-001`  
-**Revision:** `1.1.0`  
+**Revision:** `1.2.0`  
 **Status:** Baseline Clean-Room Specification  
 
 ## 1. Scope and Compatibility
@@ -21,8 +21,10 @@ OpenRing25 operates over 1 mm core step-index Polymethyl-Methacrylate (PMMA) Pla
 
 | Parameter | Symbol | Min | Typ | Max | Unit | Notes | Source |
 | :--- | :--- | :---: | :---: | :---: | :---: | :--- | :--- |
-| Peak Emission Wavelength | $\lambda_p$ | 630 | 650 | 670 | nm | Matches 650 nm PMMA attenuation window | `CONFLICT` `AFBR` TX table, 48 kHz (max 685 nm) |
-| Spectral Width (FWHM) | $\Delta\lambda$ | — | 20 | 30 | nm | RCLED optical spectrum | `SOURCED` `AFBR` TX table, 48 kHz |
+| Peak Emission Wavelength | $\lambda_p$ | 630 | 650 | 685 | nm | For emitters with a Gaussian spectrum | `SOURCED` `OPHY25` Table 2-2, p. 19; `OPHY25A` p. 7 |
+| Spectral Width (FWHM) | $\Delta\lambda$ | — | — | 30 | nm | For emitters with a Gaussian spectrum | `SOURCED` `OPHY25` Table 2-2, p. 19; `OPHY25A` p. 7 |
+| Centre Wavelength | $\lambda_c$ | 635 | 650 | 675 | nm | For emitters with any other spectrum | `SOURCED` `OPHY25A` p. 7 |
+| Spectral Width (RMS) | $\sigma_\lambda$ | — | — | 17 | nm | For emitters with any other spectrum | `SOURCED` `OPHY25A` p. 7 |
 | Fiber Core / Cladding Diameter | $d_{\text{core}} / d_{\text{clad}}$ | — | 980 / 1000 | — | $\mu\text{m}$ | Step-index PMMA POF (2.2 mm jacket) | `SOURCED` `BOOK` p. 125 (diameters), `ASSUMED` (jacket) |
 | Numerical Aperture | $\text{NA}$ | 0.47 | 0.50 | 0.53 | — | Acceptance cone half-angle $\approx 30^\circ$ | `SOURCED` `BOOK` p. 123 (typ), `ASSUMED` (min, max) |
 | Static Minimum Bend Radius | $R_{\text{min}}$ | 25 | — | — | mm | $\le 0.5\ \text{dB}$ additional macro-bend loss | `SOURCED` `BOOK` p. 127 (radius; it gives virtually no loss above 25 mm and more than 0.5 dB below 10 mm) |
@@ -31,23 +33,28 @@ OpenRing25 operates over 1 mm core step-index Polymethyl-Methacrylate (PMMA) Pla
 
 ### 2.2 Optical Power Budget and Dynamic Range
 
-**Bit error rate target:** `CONFLICT` `BOOK` p. 136 and `AFBR` RX table (both $10^{-9}$).
+**Bit error rate target:** better than $10^{-9}$. `OPHY25` requires this for the timing limits in section 2.3 (`SOURCED` `OPHY25` p. 11). Using it for the whole link is `ORIGINAL`.
 
-All optical power figures are referenced to optical launch/receive power coupled into or out of 1 mm $\text{NA} = 0.50$ PMMA POF at $\text{BER} \le 10^{-10}$ (at $49.152\ \text{MUI/s}$).
+Optical power is the average power of the modulated signal, within a far field angle of $30^\circ$ ($\text{NA} = 0.5$) and a diameter of 1.0 mm (`SOURCED` `OPHY25` Table 2-2, p. 19). `SP2` is the light leaving the transmitter side of a device connector, and `SP3` is the light entering the receiver side of the next one.
 
 | Parameter | Symbol | Min | Typ | Max | Unit | Notes | Source |
 | :--- | :--- | :---: | :---: | :---: | :---: | :--- | :--- |
-| Launched Optical Power (Logic HIGH) | $P_{\text{TX,H}}$ | $-7.5$ | $-4.0$ | $-1.5$ | dBm | Coupled into 1 m reference POF | `CONFLICT` `AFBR` TX table, 48 kHz (same min and max, but as average power after 30 cm of fibre; typ $-4.7$) |
-| Extinction Ratio / Logic LOW Power | $P_{\text{TX,L}}$ | — | — | $-30.0$ | dBm | Optical OFF state ($> 20\ \text{dB}$ extinction) | `CONFLICT` `AFBR` TX table, 48 kHz (light off max $-50$ dBm; extinction ratio min 10 dB) |
-| Receiver Sensitivity ($\text{BER} \le 10^{-10}$) | $P_{\text{RX,min}}$ | — | $-25.0$ | $-23.0$ | dBm | Guaranteed sensitivity $\le -23.0\ \text{dBm}$ | `CONFLICT` `AFBR` RX table ($-25$ dBm); `BOOK` p. 142 gives $-22$ dBm for MOST150 |
-| Receiver Overload / Saturation | $P_{\text{RX,max}}$ | $-1.5$ | $0.0$ | — | dBm | Zero zero-crossing clipping up to $-1.5\ \text{dBm}$ | `CONFLICT` `AFBR` RX table ($-2$ dBm) |
-| Optical Receiver Dynamic Range | $\text{DR}_{\text{RX}}$ | $21.5$ | $25.0$ | — | dB | $P_{\text{RX,max}} - P_{\text{RX,min}}$ | `DERIVED` |
-| Guaranteed Link Power Budget | $B_{\text{link}}$ | $15.5$ | $21.0$ | — | dB | $P_{\text{TX,H,min}} - P_{\text{RX,min,max}}$ | `CONFLICT` `BOOK` p. 143 (13.5 dB, of which 2.5 dB is lost at each device connector, leaving 8.5 dB for the harness) |
-| In-Line Optical Connector Loss | $L_{\text{conn}}$ | — | $1.5$ | $2.0$ | dB | Per mated POF inline connector pair | `SOURCED` `BOOK` Table 6.2, p. 150 (max), `ASSUMED` (typ) |
-| Bend + Coupling Loss Allowance | $L_{\text{bend}}$ | — | $1.0$ | $1.5$ | dB | Harness routing allowance per hop | `ASSUMED` |
-| System Aging & Thermal Margin | $M_{\text{sys}}$ | $3.5$ | $4.5$ | — | dB | Covers LED thermal droop and aging | `ORIGINAL` |
-| Point-to-Point Hop Length (2 splices) | $L_{\text{hop,2c}}$ | $0.3$ | — | $20.0$ | m | $20\ \text{m} \times 0.30 + 2 \times 2.0 + 1.5 + 4.0 = 15.5\ \text{dB}$ | `CONFLICT` `BOOK` p. 143 and 144 (8.5 dB, 0.4 dB/m and two 2 dB connectors give about 11 m). The 4.0 dB margin used here is not in this table. |
-| Point-to-Point Hop Length (0 splices) | $L_{\text{hop,0c}}$ | $0.3$ | — | $33.0$ | m | Direct transceiver-to-transceiver harness | `CONFLICT` `BOOK` p. 143 and 144 (8.5 dB and 0.4 dB/m give about 21 m) |
+| Transmitted optical power at SP2 | $P_{\text{opt2}}$ | $-10$ | — | $-1.5$ | dBm | Average, modulated | `SOURCED` `OPHY25` Table 2-2, p. 19 |
+| Transmitted power, light off | $P_{\text{OFF2}}$ | — | — | $-50$ | dBm | Ring off | `SOURCED` `OPHY25` Table 2-2, p. 19 |
+| Extinction ratio at SP2 and SP3 | $r_e$ | $10$ | — | — | dB | Between the two light levels of a modulated signal | `SOURCED` `OPHY25` Tables 2-2 and 2-3, p. 19 and 21 |
+| Receivable optical power at SP3 | $P_{\text{opt3}}$ | $-23$ | — | $-2$ | dBm | Data recovery | `SOURCED` `OPHY25` Table 2-3, p. 21 |
+| Receiver switches to "light off" | $P_{\text{OFF3}}$ | $-40$ | — | $-23$ | dBm | The threshold lies in this range | `SOURCED` `OPHY25` Table 2-3, p. 21 |
+| Link power budget, SP2 to SP3 | $B_{\text{link}}$ | $13$ | — | — | dB | $P_{\text{opt2,min}} - P_{\text{opt3,min}}$ | `SOURCED` `OPHYAN` p. 11 |
+| Least loss between SP2 and SP3 | $L_{\text{min}}$ | $0.5$ | — | — | dB | With less, the strongest allowed transmitter can overload a receiver, for example in a loopback test | `SOURCED` `OPHY25` Table 2-3, p. 21, note 10 |
+| Loss at each device connector | $L_{\text{dev}}$ | — | — | $2.5$ | dB | Two per link, both count against the 13 dB | `SOURCED` `OPHY25` p. 27; `OPHYAN` p. 11 |
+| In-line connector loss | $L_{\text{conn}}$ | — | — | $2.0$ | dB | Per mated pair | `SOURCED` `OPHYAN` p. 11 |
+| Allowance for fibre ageing and tolerances | $M_{\text{fib}}$ | — | — | $4$ | dB | Worst-case example, set by the vehicle maker | `SOURCED` `OPHYAN` p. 11 |
+| Fibre loss used for length | $\alpha$ | — | — | $0.3$ | dB/m | Worst case for typical products, includes the effect of the light spectrum. `BOOK` p. 144 gives up to 0.4 dB/m. | `SOURCED` `OPHYAN` p. 11 |
+| Hop length without in-line connector | $L_{\text{hop,0c}}$ | — | — | $13.3$ | m | $(13 - 2 \times 2.5 - 4) / 0.3$ | `DERIVED` |
+| Hop length with one in-line connector | $L_{\text{hop,1c}}$ | — | — | $6.6$ | m | $(13 - 2 \times 2.5 - 4 - 2) / 0.3$, rounded down | `DERIVED` |
+| Hop length with two in-line connectors | $L_{\text{hop,2c}}$ | — | — | $0$ | m | The worst-case budget is used up. Such a hop needs better parts or a smaller allowance. | `DERIVED` |
+
+Bend loss is not included in these lengths.
 
 ### 2.3 Electrical Interface, Duty-Cycle Distortion, and Jitter Budget
 
@@ -55,20 +62,31 @@ All optical power figures are referenced to optical launch/receive power coupled
    - Wire UI value `1` corresponds to FOT electrical HIGH (`3.3 V LVCMOS` or positive differential `LVDS`) and active optical emission (light ON).
    - Wire UI value `0` corresponds to FOT electrical LOW (`0 V LVCMOS` or negative differential `LVDS`) and optical extinction (light OFF).
    - Because Biphase-Mark Coding encodes data in transitions and preambles appear in symmetric complementary pairs, the receiver detects and tracks both trailing polarities unambiguously.
-2. **Rise/Fall Time, Pulse-Width Distortion (PWD), and Jitter Budget:**
-   - Unit Interval duration $T_{\text{UI}} = \frac{1}{1024 \cdot f_s}$ ($20.345\ \text{ns}$ at $f_s = 48.0\ \text{kHz}$; $22.144\ \text{ns}$ at $f_s = 44.1\ \text{kHz}$).
+2. **Timing Limits:** `SP1` is the electrical input of the transmitter and `SP4` the electrical output of the receiver. The path from SP4 to the FPGA pin is not covered and can make the signal worse (`SOURCED` `OPHY25` p. 10). Unit Interval duration $T_{\text{UI}} = \frac{1}{1024 \cdot f_s}$ is $20.345\ \text{ns}$ at $f_s = 48.0\ \text{kHz}$ and $22.144\ \text{ns}$ at $f_s = 44.1\ \text{kHz}$.
 
-The values in ns are `DERIVED` from the values in UI. `AFBR` defines its distortion and jitter terms in its own way, so compare the definitions before replacing a value.
+All limits are in UI and apply over the full automotive temperature and supply range. They are measured at 1.5 V at SP1 and SP4, with a load of 50 kOhm and 10 pF at SP4, and at 50% of the amplitude at SP2 and SP3 (`SOURCED` `OPHY25` Tables 2-1 to 2-4, p. 18 to 22). An FPGA input with another threshold sees other pulse widths, because edges are slow.
 
-| Timing / Jitter Parameter | Symbol | Max Limit | Unit (`UI`) | Unit (`ns` @ 48 kHz) | Notes | Source |
-| :--- | :--- | :---: | :---: | :---: | :--- | :--- |
-| Optical Rise / Fall Time ($10\%\text{--}90\%$) | $t_r, t_f$ | $0.30$ | UI | $6.10$ | At FOT optical port | `CONFLICT` `AFBR` TX table, 48 kHz (5.49 ns, but from 20% to 80%) |
-| TX Electrical + Optical PWD / DCD | $\text{DCD}_{\text{TX}}$ | $\pm 0.10$ | UI | $\pm 2.03$ | $|T_{\text{HIGH}} - T_{\text{LOW}}|$ on 1-UI square wave | `CONFLICT` `AFBR` TX table, 48 kHz ($\pm 1.28$ ns average distortion) |
-| Channel + RX Comparator Slicing PWD | $\text{DCD}_{\text{RX}}$ | $\pm 0.15$ | UI | $\pm 3.05$ | Across $-23.0\ \text{dBm}$ to $-1.5\ \text{dBm}$ input | `CONFLICT` `AFBR` RX table, 48 kHz ($-3$ to $+6.4$ ns average distortion at the receiver output) |
-| Total End-to-End Deterministic DCD + ISI | $\text{DJ}_{\text{tot}}$ | $0.28$ | $\text{UI}_{\text{pp}}$ | $5.70$ | Peak-to-peak deterministic edge shift | `ASSUMED`. `AFBR` gives only data dependent jitter, max 3.0 ns at the receiver output. |
-| TX Total Jitter ($\text{BER} = 10^{-10}$) | $\text{TJ}_{\text{TX}}$ | $0.15$ | $\text{UI}_{\text{pp}}$ | $3.05$ | $\text{RJ}_{\text{rms}} \le 0.012\ \text{UI}$, $\text{DJ} \le 0.07\ \text{UI}_{\text{pp}}$ | `ASSUMED`. `AFBR` gives 0.71 ns data dependent and 0.31 ns uncorrelated jitter. |
-| Total Jitter at FPGA RX Input Pin | $\text{TJ}_{\text{RX}}$ | $0.45$ | $\text{UI}_{\text{pp}}$ | $9.16$ | Worst-case accumulated hop jitter | `ASSUMED` |
-| Minimum Horizontal Eye Opening at FPGA | $W_{\text{eye,min}}$ | $0.55$ | UI | $11.19$ | Exceeds $0.50\ \text{UI}$ target for $4\times$ oversampling CDR | `DERIVED` from $\text{TJ}_{\text{RX}}$ |
+| Parameter | SP1 | SP2 | SP3 | SP4 | Source |
+| :--- | :---: | :---: | :---: | :---: | :--- |
+| Rise and fall time, 10% to 90%, max | $0.23$ | — | — | $0.45$ | `SOURCED` `OPHY25` Tables 2-1 and 2-4, p. 18 and 22 |
+| Rise and fall time, 20% to 80%, max | $0.18$ | $0.27$ | $0.31$ | $0.34$ | `SOURCED` `OPHY25` Tables 2-1 to 2-4, p. 18 to 22 |
+| Width of a 1-UI high pulse, min | $0.955$ | $0.903$ | $0.903$ | $0.743$ | `SOURCED` `OPHY25` Tables 2-1 to 2-4, p. 18 to 22 |
+| Width of a 1-UI high pulse, max | $1.045$ | $1.097$ | $1.097$ | $1.40$ | `SOURCED` `OPHY25` Tables 2-1 to 2-4, p. 18 to 22 |
+| Average pulse width distortion, min | $-0.023$ | $-0.063$ | $-0.063$ | $-0.15$ | `SOURCED` `OPHY25` Tables 2-1 to 2-4, p. 18 to 22 |
+| Average pulse width distortion, max | $+0.023$ | $+0.063$ | $+0.063$ | $+0.316$ | `SOURCED` `OPHY25` Tables 2-1 to 2-4, p. 18 to 22 |
+| Data dependent link jitter, max (distance between two mean edge positions) | $0.01$ | $0.035$ | $0.035$ | $0.15$ | `SOURCED` `OPHY25` Tables 2-1 to 2-4, p. 18 to 22 |
+| Uncorrelated link jitter, max (standard deviation) | $0.0045$ | $0.015$ | $0.015$ | $0.045$ | `SOURCED` `OPHY25` Tables 2-1 to 2-4, p. 18 to 22 |
+| Output low level, max | — | — | — | 0.4 V | `SOURCED` `OPHY25` Table 2-4, p. 22 |
+| Output high level, min | — | — | — | 2.5 V | `SOURCED` `OPHY25` Table 2-4, p. 22 |
+| Input low level, max | 0.8 V | — | — | — | `SOURCED` `OPHY25` Table 2-1, p. 18 |
+| Input high level, min | 2.0 V | — | — | — | `SOURCED` `OPHY25` Table 2-1, p. 18 |
+
+- The jitter definitions are from `OPHY25` p. 14. The document is not consistent: p. 24 calls the same jitter values peak-to-peak. $\pm 6$ standard deviations of $0.045$ UI would be $0.54$ UI, more than the pulse width limits allow.
+- The limits for one signal apply together. Average distortion, jitter and pulse width must all stay within their rows.
+- Pulses of 2 and 3 UI may deviate from their nominal width by the same amounts as a 1-UI pulse (`SOURCED` `OPHY25` p. 12).
+- The document history of `OPHY25` (p. 7) gives $1.47$ for the widest pulse at SP4. Table 2-4 and `OCT25` p. 16 (31 ns at 44.1 kHz) both give $1.40$.
+- Shape of the light pulse at SP2 and SP3, relative to its amplitude: overshoot $-20\%$ to $+40\%$ in the first 2/3 UI after a rising edge, then ripple within $\pm 10\%$ until 1/4 UI before the end of the pulse (`SOURCED` `OPHY25B` p. 7). Negative overshoot is $-10\%$ to $+20\%$ (`SOURCED` `OPHY25` Tables 2-2 and 2-3, p. 19 and 21).
+- Low-frequency jitter and temperature drift add up around the ring, because each slave PLL follows them. The TimingMaster must tolerate the sum (`SOURCED` `OPHY25` p. 23).
 
 ---
 
@@ -86,8 +104,9 @@ $$R_{\text{bit}} = 512 \cdot f_s, \qquad R_{\text{UI}} = 1024 \cdot f_s, \qquad 
 | Bit Period | $T_{\text{bit}}$ | $44.288549$ | $40.690104$ | ns | `DERIVED` |
 | UI / Half-Bit Symbol Rate ($1024 \cdot f_s$) | $R_{\text{UI}}$ | $45.158400$ | $49.152000$ | MHz (MUI/s) | `DERIVED` from 1024 units per frame, `SOURCED` `US8311174` Fig. 9 |
 | Unit Interval Duration | $T_{\text{UI}}$ | $22.144274$ | $20.345052$ | ns | `DERIVED` |
-| Timing Master Frequency Accuracy | $\Delta f_{\text{master}}$ | $\pm 100$ ($\pm 50$ rec.) | $\pm 100$ ($\pm 50$ rec.) | ppm | `ASSUMED` |
-| Timing Slave Acquisition Range | $\Delta f_{\text{slave}}$ | $\pm 200$ | $\pm 200$ | ppm | `ASSUMED` |
+| Frame rate tolerance of a ring | $\Delta f_{\text{ring}}$ | $\pm 1000$ | $\pm 1000$ | ppm | `SOURCED` `OPHY25` p. 10 |
+| OpenRing25 Timing Master accuracy | $\Delta f_{\text{master}}$ | $\pm 100$ ($\pm 50$ rec.) | $\pm 100$ ($\pm 50$ rec.) | ppm | `ORIGINAL`, stricter than the ring tolerance |
+| Timing Slave acquisition range, at least | $\Delta f_{\text{slave}}$ | $\pm 1000$ | $\pm 1000$ | ppm | `DERIVED` from the ring tolerance. Add the error of the local reference. |
 
 ---
 
@@ -153,16 +172,18 @@ The first 4 logical bit times of every OpenRing25 frame (`Byte 0, bits [7:4]`, c
 
 ### 5.1 Preamble Waveform Lookup Table
 
-> **Unverified:** These waveforms are the S/PDIF preambles. No public source found gives the MOST25 waveforms. If they differ, a receiver built from this table will not lock to a real ring. RTL must keep the table configurable.
+The `BLOCK` and `FRAME` waveforms match a published oscilloscope picture of a MOST25 ring (section 5.3). They are also the S/PDIF preambles.
 
-Public sources state only that the preamble is 4 bits long (`SOURCED` `BOOK` Table 5.1, p. 87), that it may be a biphase coding violation (`SOURCED` `US8154989` Fig. 8), that the first frame of a block has its own pattern (`SOURCED` `BOOK` p. 100), and that super block and wakeup preambles also exist (`SOURCED` `US8154989` Fig. 8). The data sheet of a MOST25 transmitter limits the width of pulses of 1, 2 and 3 UI (`SOURCED` `AFBR` TX table, note 5), which fits a preamble with 3-UI runs. The real waveforms of the super block and wakeup preambles are unknown.
+> **Unverified:** `ALT` is only assumed. The real waveforms of the super block and wakeup preambles (`SOURCED` `US8154989` Fig. 8) are unknown. RTL must keep the table configurable.
+
+Published facts: the preamble is 4 bits long (`SOURCED` `SPEC25` Table 3-1, p. 108). Only pulses of 1, 2 and 3 UI occur (`SOURCED` `OPHY25` p. 10), and only preambles contain 3-UI pulses (`SOURCED` `OCT25` p. 55). The first frame of a block has its own pattern (`SOURCED` `BOOK` p. 100).
 
 Each preamble is defined in complementary polarity pairs selected by `prev_ui` (the final UI `wire_ui[1023]` of the immediately preceding frame).
 
 | Preamble Identifier | Canonical Logical Nibble (`Byte 0[7:4]`) | Wire UIs (`UI[0..7]`) after `prev_ui = 0` | Wire UIs (`UI[0..7]`) after `prev_ui = 1` | Ones / Zeros | Trailing `UI[7]` | Protocol Role | Source |
 | :--- | :---: | :---: | :---: | :---: | :---: | :--- | :--- |
-| `OR25_PREAMBLE_BLOCK` | `0xB` (`0b1011`) | `11101000` (`0xE8`) | `00010111` (`0x17`) | `4 / 4` | `== prev_ui` | Frame `0` of 16-frame Control Block | `ASSUMED`, equals `AES3` preamble Z/B |
-| `OR25_PREAMBLE_FRAME` | `0xD` (`0b1101`) | `11100010` (`0xE2`) | `00011101` (`0x1D`) | `4 / 4` | `== prev_ui` | Normal frames `1..15` of Control Block | `ASSUMED`, equals `AES3` preamble X/M |
+| `OR25_PREAMBLE_BLOCK` | `0xB` (`0b1011`) | `11101000` (`0xE8`) | `00010111` (`0x17`) | `4 / 4` | `== prev_ui` | Frame `0` of 16-frame Control Block | `SOURCED` `OCT25` Fig. 3-2, p. 55 (after `prev_ui = 0`), `DERIVED` (after `prev_ui = 1`). Nibble `ORIGINAL`. Equals `AES3` preamble Z/B. |
+| `OR25_PREAMBLE_FRAME` | `0xD` (`0b1101`) | `11100010` (`0xE2`) | `00011101` (`0x1D`) | `4 / 4` | `== prev_ui` | Normal frames `1..15` of Control Block | `SOURCED` `OCT25` Fig. 3-2, p. 55 (after `prev_ui = 0`), `DERIVED` (after `prev_ui = 1`). Nibble `ORIGINAL`. Equals `AES3` preamble X/M. |
 | `OR25_PREAMBLE_ALT` | `0xE` (`0b1110`) | `11100100` (`0xE4`) | `00011011` (`0x1B`) | `4 / 4` | `== prev_ui` | Secondary marker; may replace `BLOCK`, for example at a super block | `ASSUMED`, equals `AES3` preamble Y/W. Its use for a super block is a guess. |
 
 ### 5.2 Structural Properties and Comma-Free Uniqueness
@@ -176,6 +197,37 @@ Every valid OpenRing25 preamble satisfies five mathematical invariants:
 5. **Comma-Free Self-Synchronization & Frame Polarity Invariance:**
    - None of the six 8-UI preamble patterns can ever appear at any shifted UI offset $s \in \{1, \dots, 1023\}$ of an error-free OpenRing25 stream for any payload or `boundary_descriptor`.
    - Because `wire_bits[4..511]` comprises $508$ bits (an even count) and `wire_bit[511]` (`frame_parity`) enforces even parity ($\bigoplus_{i=4}^{511} \text{wire\_bit}[i] = 0$), every valid frame contains an even number of `1` bits and an even number of `0` bits. Consequently, `0`-bit polarity inversions cancel in `11`/`00` pairs, guaranteeing **exact 512 ones and 512 zeros per 1024-UI frame** and **invariant frame-to-frame trailing UI polarity** ($\text{wire\_ui}[1023] = \text{prev\_ui}$).
+
+### 5.3 Evidence from a Published Waveform
+
+`OCT25` Fig. 3-2 (p. 55) and Fig. 3-3 (p. 56) show the signal at the output (Tx) and input (Rx) of a TimingMaster. The scope triggers on the end of a 3-UI low pulse and overlays many frames at 44.1 kHz. Colour shows how often a level occurs. At 200 ns per division, the level of each UI can be read. `|` marks the trigger, and both figures give the same readings:
+
+```text
+Common trace, Tx:                                      00111000|10101010101100110011001100
+Common trace, Rx:   0110011001100110011001011001100110010111000|10101010101100110011001100
+Rarer trace, Tx:                                       11101000|10101010110011001100110011
+```
+
+| Reading | Conclusion | Source |
+| :--- | :--- | :--- |
+| Common trace: `111000`, trigger, `10`, then `10101010` and only 2-UI pulses | Preamble `11100010`, boundary descriptor `1111`, then data bits `0` | `SOURCED` `OCT25` Fig. 3-2, p. 55 (reading), `DERIVED` (conclusion) |
+| Rarer trace: `11101000`, trigger, `10101010`, then only 2-UI pulses | Preamble `11101000`, boundary descriptor `1111`, then data bits `0` | `SOURCED` `OCT25` Fig. 3-2, p. 55 (reading), `DERIVED` (conclusion) |
+| `11100010` is common and `11101000` is rarer | The first is `FRAME` (15 of 16 frames), the second is very likely `BLOCK` (1 of 16) | `DERIVED`. The picture does not give the exact ratio. |
+| No 3-UI high pulse follows the trigger, so preamble polarity stays the same from frame to frame. A third, faint trace on Rx shows that control bits (wire bits 494 to 502) do change between frames. | Wire bits 4 to 511 always contain an even number of ones, although the data changes: parity is even. With odd parity, or if parity left out the control bits, many preambles would appear inverted. | `DERIVED` from the BMC rules in section 4.2 |
+| Rx, last byte: wire bits 504 to 511 are `1000 0001` | With even parity, bit 504 set alone needs parity bit 1, as seen. Parity covers bit 504. | `SOURCED` `OCT25` Fig. 3-2, p. 55 (reading), `DERIVED` (conclusion) |
+| Tx, last bit: wire bit 511 is `0`, but it is `1` at Rx | Wire bits 4 to 510 contain an even number of ones at Tx and an odd number at Rx. An odd number of bits changed on the way round the ring, probably bit 504 alone. | `DERIVED` |
+
+What the picture does not settle:
+
+- **Preambles without a 3-UI low pulse:** the scope does not trigger on them. `ALT` is one. If the real block preamble were another one, it would be invisible, and `11101000` would have to be a special preamble such as the super block one. That is unlikely, because the rarer trace is clearly visible.
+- **Parity over the boundary descriptor:** `1111` has an even number of ones, so parity is the same with or without it.
+- **Bit order:** `1111` also reads the same both ways. There is only a hint. `US8154989` (trailer field 840) puts a 6-bit position value in wire bits 504 to 509. If each node adds one, `100000` means 1 when read LSB first and 32 when read MSB first. The measured ring delay of 812 ns does not fit 32 nodes. The rarer traces of Tx and Rx also line up, so the true delay could only be longer by whole blocks of 16 frames.
+
+After a loss of lock, a receiver must accept both polarities, because the level at the start of the stream is arbitrary (`DERIVED` from section 4.2).
+
+`OPHY25` p. 24 says that the 3-UI element appears only once per frame. The picture shows one high and one low 3-UI pulse per preamble. `OCT25` p. 24 counts one 3-UI high pulse per frame, which agrees with the picture.
+
+`ref_model/tests/test_published_waveform.py` checks that the model reproduces all three readings.
 
 ---
 

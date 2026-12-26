@@ -352,7 +352,21 @@ provenance:
   sample_rates.rate_48k.ddr_io_clk_hz: { status: ORIGINAL }
   sample_rates.rate_48k.oversample_4x_rate_hz: { status: ORIGINAL }
   bmc_coding: { status: SOURCED, source: "US8311174 Figs. 2 to 7" }
-  preambles: { status: ASSUMED, note: "S/PDIF (AES3) waveforms. No public source found for MOST25." }
+  preambles: { status: ASSUMED, note: "S/PDIF (AES3) waveforms. No public source found for ALT." }
+  preambles.OR25_PREAMBLE_BLOCK: { status: SOURCED, source: "OCT25 Fig. 3-2, p. 55", note: "Read from an oscilloscope picture, see phy_layer.md section 5.3. The rarer pattern, very likely the block preamble." }
+  preambles.OR25_PREAMBLE_BLOCK.logical_nibble: { status: ORIGINAL }
+  preambles.OR25_PREAMBLE_BLOCK.logical_nibble_bin: { status: ORIGINAL }
+  preambles.OR25_PREAMBLE_BLOCK.role: { status: DERIVED, note: "From how often the pattern occurs in the picture." }
+  preambles.OR25_PREAMBLE_BLOCK.frame_index_constraint: { status: DERIVED }
+  preambles.OR25_PREAMBLE_BLOCK.ui_after_prev_1: { status: DERIVED, note: "Complement of ui_after_prev_0. Not visible in the picture." }
+  preambles.OR25_PREAMBLE_BLOCK.ui_after_prev_1_hex: { status: DERIVED }
+  preambles.OR25_PREAMBLE_FRAME: { status: SOURCED, source: "OCT25 Fig. 3-2, p. 55", note: "Read from an oscilloscope picture, see phy_layer.md section 5.3. The common pattern." }
+  preambles.OR25_PREAMBLE_FRAME.logical_nibble: { status: ORIGINAL }
+  preambles.OR25_PREAMBLE_FRAME.logical_nibble_bin: { status: ORIGINAL }
+  preambles.OR25_PREAMBLE_FRAME.role: { status: DERIVED, note: "From how often the pattern occurs in the picture." }
+  preambles.OR25_PREAMBLE_FRAME.frame_index_constraint: { status: DERIVED }
+  preambles.OR25_PREAMBLE_FRAME.ui_after_prev_1: { status: DERIVED, note: "Complement of ui_after_prev_0. Not visible in the picture." }
+  preambles.OR25_PREAMBLE_FRAME.ui_after_prev_1_hex: { status: DERIVED }
   boundary_descriptor: { status: SOURCED, source: "BOOK Table 5.1, p. 87 and Eq. 5.1, p. 88 to 89; SPEC25 p. 110" }
   boundary_descriptor.bit_range_msb_lsb: { status: ASSUMED, note: "Follows from bit_serialization_order." }
   boundary_descriptor.invalid_reserved_range: { status: DERIVED }
@@ -361,16 +375,21 @@ provenance:
   frame_layout.boundary_descriptor.bit_range_msb_lsb: { status: ASSUMED, note: "Follows from bit_serialization_order." }
   frame_layout.frame_control_status.bit_range_msb_lsb: { status: ASSUMED, note: "Follows from bit_serialization_order." }
   frame_layout.frame_parity.bit_range_msb_lsb: { status: ASSUMED, note: "Follows from bit_serialization_order." }
-  frame_layout.preamble_slot.line_coding: { status: ASSUMED }
-  frame_layout.preamble_slot.description: { status: ASSUMED }
+  frame_layout.preamble_slot.line_coding: { status: DERIVED, note: "From the preamble waveforms." }
+  frame_layout.preamble_slot.description: { status: DERIVED, note: "From the preamble waveforms." }
   frame_layout.control_slice.subfields: { status: SOURCED, source: "BOOK Fig. 5.12, p. 100" }
-  frame_layout.frame_control_status.bitfields: { status: CONFLICT, source: "US8154989 (trailer field 840)", note: "Published fields: 6-bit position delay, then a bundle bit. The BOOK does not name the fields." }
-  frame_layout.frame_parity.description: { status: ASSUMED, note: "Parity sense and coverage." }
-  parity: { status: ASSUMED }
+  frame_layout.frame_control_status.bitfields: { status: CONFLICT, source: "US8154989 (trailer field 840)", note: "Published fields: 6-bit position delay, then a bundle bit. The BOOK does not name the fields. In OCT25 Fig. 3-2, wire bit 504 was set in frames that had gone round the ring." }
+  frame_layout.frame_parity.description: { status: ASSUMED, note: "The sense is DERIVED, the coverage of the boundary descriptor is not confirmed." }
+  parity: { status: DERIVED, note: "From OCT25 Fig. 3-2, see phy_layer.md section 5.3." }
+  parity.covered_data_wire_bits: { status: ASSUMED, note: "Coverage of the boundary descriptor is not confirmed." }
+  parity.covered_data_bit_count: { status: ASSUMED, note: "Follows from covered_data_wire_bits." }
+  parity.total_checked_bmc_bits: { status: ASSUMED, note: "Follows from covered_data_wire_bits." }
+  parity.compute_formula: { status: ASSUMED, note: "Follows from covered_data_wire_bits." }
+  parity.verify_invariant: { status: ASSUMED, note: "Follows from covered_data_wire_bits." }
   parity.parity_wire_bit: { status: SOURCED, source: "BOOK Table 5.1, p. 87; SPEC25 Table 3-1, p. 108" }
   control_block.fields: { status: SOURCED, source: "BOOK Fig. 5.11, p. 100 and p. 101 to 102; SPEC25 Table 3-6, p. 116" }
   control_block.message_types: { status: SOURCED, source: "BOOK p. 101" }
-  control_block.address_map: { status: SOURCED, source: "BOOK Table 5.7, p. 109; SPEC25 Table 3-7, p. 118", note: "BOOK takes it from MOST Specification 3.0. SPEC25 names broadcast address 0x03C8 on p. 28 but does not mention 0x03FF." }
+  control_block.address_map: { status: SOURCED, source: "BOOK Table 5.7, p. 109; SPEC25 Table 3-7, p. 118", note: "BOOK takes it from MOST Specification 3.0. SPEC25 names broadcast address 0x03C8 on p. 28 but does not call 0x03FF one." }
   control_block.assumed_wire_profile: { status: ASSUMED }
   test_vectors: { status: ORIGINAL, note: "Chosen input values." }
   test_vectors.worked_frame_0.logical_byte_0: { status: DERIVED, note: "Inputs include ASSUMED and CONFLICT values. Not evidence about real MOST25 frames." }

@@ -2,7 +2,7 @@
 # OpenRing25 Clocking, Digital CDR, and Timing Recovery Specification (`or25_cdr`)
 
 **Document ID:** `OR25-SPEC-CDR-001`  
-**Revision:** `1.2.0`  
+**Revision:** `1.3.0`  
 **Status:** Baseline Clean-Room Specification  
 
 ## 1. Scope and Compatibility
@@ -91,7 +91,7 @@ On every `clk_sys` cycle $c$, the CDR receives 4 quarter-UI samples $\{s_0, s_1,
 
 ### 3.2 Exact Elastic UI Output & Wraparound Table (`0`, `1`, or `2` UIs per `clk_sys`)
 
-Because an active frequency offset ($\pm 200\ \text{ppm}$ prior to slave VCXO lock, or permanently on an asynchronous Passive Optical Sniffer) causes `p` to wrap across `0 <-> 3`, the CDR emits `ui_count` $\in \{0, 1, 2\}$ recovered UIs per `clk_sys` cycle according to the following exact state table:
+Because an active frequency offset (up to $\pm 1000\ \text{ppm}$ plus the local reference error, prior to slave VCXO lock, or permanently on an asynchronous Passive Optical Sniffer) causes `p` to wrap across `0 <-> 3`, the CDR emits `ui_count` $\in \{0, 1, 2\}$ recovered UIs per `clk_sys` cycle according to the following exact state table:
 
 **Source:** `ORIGINAL`
 
@@ -109,12 +109,12 @@ Because an active frequency offset ($\pm 200\ \text{ppm}$ prior to slave VCXO lo
 
 ### 3.3 Jitter and Frequency-Offset Tolerance Verification
 
-> **Known problem:** The tolerance stated below is not met. In simulation, the reference model makes about 1% UI errors at 0.50 UI peak-to-peak jitter with $\pm 0.25$ UI distortion. The receiver data sheet also allows distortion of up to $+6.4$ ns, or 0.31 UI (`SOURCED` `AFBR` RX table, 48 kHz).
+> **Known problem:** The tolerance stated below is not met. In simulation, the reference model makes about 1% UI errors at 0.50 UI peak-to-peak jitter with $\pm 0.25$ UI distortion. It can also fail with a compliant receiver output (SP4, `SOURCED` `OPHY25` Table 2-4, p. 22). With $+0.316$ UI average distortion and pulses of up to 1.40 UI, it stays on a wrong sampling phase and never locks if sampling starts near an edge (initial phase about 0.4 to 0.55 UI) and there is no frequency offset. The same happens at $-0.15$ UI. With an offset of $+1000$ or $-1000$ ppm the phase moves on, and all frames were decoded in every run.
 
 - **Static Sampling Granularity:** $0.25\ \text{UI}$. Ideal eye-center strobe lies within $\pm 0.125\ \text{UI}$ of true midpoint, tolerating up to $0.50\ \text{UI}_{\text{pp}}$ total jitter plus $\pm 0.25\ \text{UI}$ deterministic DCD without bit error.
 - **Frequency-Offset Tracking Capacity:** In BMC data, transitions occur at every bit boundary ($0.50$ transitions/UI minimum, $0.75$ transitions/UI average). With $N_{\text{cdr}} = 8$, the maximum trackable frequency offset is:
   $$\Delta f_{\text{max}} = \frac{0.25\ \text{UI} \times 0.50\ \text{edges/UI}}{N_{\text{cdr}}} = \frac{0.125}{8} = 15,625\ \text{ppm}$$
-  This provides a **$> 78\times$ tracking margin** over the worst-case $\pm 200\ \text{ppm}$ ($\pm 400\ \text{ppm}$ relative) specification while filtering high-frequency random jitter via the $N_{\text{cdr}} = 8$ random-walk filter.
+  This is about **14 times** the worst-case offset of $\pm 1100\ \text{ppm}$ ($\pm 1000\ \text{ppm}$ ring tolerance, `SOURCED` `OPHY25` p. 10, plus $\pm 100\ \text{ppm}$ local reference error) while filtering high-frequency random jitter via the $N_{\text{cdr}} = 8$ random-walk filter.
 
 ---
 
@@ -176,7 +176,7 @@ Frame lock reports one result per completed frame while `LOCKED`, and exactly on
 - No result is given while `UNLOCKED`, `PREAMBLE_HUNT` or `TENTATIVE_LOCK`, so a long outage gives one loss result, not one per UI.
 - Consumers must pass the loss result on to control block sync, which then enters `BLOCK_UNLOCKED` (see `control_channel.md`).
 
-These results report every loss at once. The host filters them for network management: lock counts as stable after 75 to 115 ms without lock errors, and an accumulated unlocked time of 60 to 100 ms counts as a critical unlock (`SOURCED` `SPEC25` Table 3-19, p. 199).
+These results report every loss at once. The host filters them for network management: lock counts as stable after 75 to 115 ms without lock errors, and an accumulated unlocked time of 60 to 100 ms counts as a critical unlock (`SOURCED` `SPEC25` p. 199). During a ring break diagnosis, the first range is 250 to 260 ms (`SOURCED` `SPEC25` p. 201).
 
 ---
 
@@ -208,7 +208,7 @@ flowchart LR
 
 1. **Combined Frequency-Aided Phase Error ($e_\phi[n]$):**
    - A local free-running modulo-1024 reference counter `local_ui_cnt` increments once per `clk_sys` cycle.
-   - Whenever the RX Frame Lock FSM hits `ui_cnt == 7` (once per recovered frame $n$ at rate $f_s$), the phase detector captures the signed modulo-1024 phase difference wrapped to $[-512, +511]$ UIs, augmented during pull-in by the cumulative net CDR quarter-UI slip count (`count(step == 3) - count(step == 5)`) so frequency errors up to $\pm 200\ \text{ppm}$ pull in monotonically without cycle-slip ambiguity:
+   - Whenever the RX Frame Lock FSM hits `ui_cnt == 7` (once per recovered frame $n$ at rate $f_s$), the phase detector captures the signed modulo-1024 phase difference wrapped to $[-512, +511]$ UIs, augmented during pull-in by the cumulative net CDR quarter-UI slip count (`count(step == 3) - count(step == 5)`) so frequency errors up to $\pm 1100\ \text{ppm}$ must pull in monotonically without cycle-slip ambiguity:
      $$e_\phi[n] = \text{wrap}_{[-512, +511]}(\text{target\_offset} - \text{local\_ui\_cnt}[n])$$
    - `target_offset` centers the local TX frame launch point at the midpoint of the RX-to-TX elastic buffer.
 2. **Discrete-Time PI Controller (Updated at $f_s$, $48.0\ \text{kHz}$ or $44.1\ \text{kHz}$):**
@@ -219,9 +219,13 @@ flowchart LR
 
 ### 5.2 Supported Clock Actuator Front-Ends
 
+**Decision:** Option B (`Si5351A`) is the main clock option for a TimingSlave. A ring may run up to $\pm 1000$ ppm away from its nominal frame rate (`SOURCED` `OPHY25` p. 10), and Option A, with a pull range of $\pm 150$ ppm, cannot follow every such ring. Option A remains possible for rings known to stay within its range.
+
+**To check before the hardware design is final:** Option A was planned for its lower jitter. Measure the jitter of the `Si5351A` clock against the transmitter input limits (SP1, `phy_layer.md` section 2.3) and for the audio clocks.
+
 **Source:** `ORIGINAL`. Component figures are `ASSUMED` until checked against the data sheets of the chosen parts.
 
-| Attribute | Option A: Sigma-Delta / PWM DAC + VCXO (Primary Low-Jitter) | Option B: I2C Fractional PLL (`Si5351A`) (Multi-Rate Agile) |
+| Attribute | Option A: Sigma-Delta / PWM DAC + VCXO (Low Jitter, Narrow Range) | Option B: I2C Fractional PLL (`Si5351A`) (Main Option, Multi-Rate) |
 | :--- | :--- | :--- |
 | **External Hardware** | $24.576\ \text{MHz}$ (or $22.5792\ \text{MHz}$) $3.3\ \text{V}$ CMOS VCXO ($\ge \pm 150\ \text{ppm}$ pull range) + 2-pole passive RC LPF ($f_{\text{RC}} \approx 1.5\ \text{kHz}$) | `Si5351A-B-GT` + fixed $25\ \text{MHz}$ or $27\ \text{MHz}$ crystal |
 | **FPGA Interface** | 1 GPIO pin driven by 16-bit 1st/2nd-order error-feedback $\Sigma\Delta$ modulator clocked at `clk_sys` ($49.152\ \text{MHz}$) | 2 GPIO pins (`I2C_SCL`, `I2C_SDA` at $400\ \text{kHz}$ Fast-Mode) |

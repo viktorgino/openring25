@@ -183,7 +183,7 @@ The Orchestrator tracks progress by checking off these milestones sequentially. 
 ### Phase 2: Hardware PHY & Clock Recovery Prototype
 
 * \[ \] Define pinout (`hw/pins.pcf`) and power/ground isolation guidelines for the 650 nm FOT.
-* \[ \] Generate schematic using `atopile`/`SKiDL` for an iCE40 PMOD or standalone 4-layer dev board (`OpenRing25-PHY` / `OpenRing25-Core`) with FOT + VCXO/Si5351A + SPI/I2S headers.
+* \[ \] Generate schematic using `atopile`/`SKiDL` for an iCE40 PMOD or standalone 4-layer dev board (`OpenRing25-PHY` / `OpenRing25-Core`) with FOT + Si5351A + SPI/I2S headers.
 * \[ \] Pass `kicad-cli` ERC/DRC gates and flag PCB layout for human review.
 
 ### Phase 3: Core FPGA Gateware & Register Map
