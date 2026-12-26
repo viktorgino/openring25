@@ -2,7 +2,7 @@
 # OpenRing25 Control Channel Specification (`or25_ctrl`)
 
 **Document ID:** `OR25-SPEC-CTRL-001`  
-**Revision:** `2.0.0`  
+**Revision:** `2.1.0`  
 **Status:** Receive path specified. Transmit path blocked, see section 8.  
 
 Revision `2.0.0` replaces the OpenRing25 control block of revision `1.0.0` with the published MOST25 control message. The two layouts are not compatible.
@@ -23,8 +23,8 @@ $$\text{block}[2k] = \text{Frame}[k].\text{Byte}[61], \qquad \text{block}[2k + 1
 
 | Property | Value | Source |
 | :--- | :--- | :--- |
-| Control bytes per frame | `2`, at frame bytes 61 and 62 | `SOURCED` `BOOK` Table 5.1, p. 87 |
-| Frames per block | `16` | `SOURCED` `BOOK` p. 100 |
+| Control bytes per frame | `2`, at frame bytes 61 and 62 | `SOURCED` `BOOK` Table 5.1, p. 87; `SPEC25` Table 3-1, p. 108 |
+| Frames per block | `16` | `SOURCED` `BOOK` p. 100; `SPEC25` p. 113 |
 | Bytes per block | `32`, constant | `SOURCED` `BOOK` p. 100 |
 | Block marker | The first frame of a block has its own preamble pattern | `SOURCED` `BOOK` p. 100 |
 | Block duration at 44.1 kHz | $362.81\ \mu\text{s}$ | `SOURCED` `BOOK` Fig. 5.12, p. 100 |
@@ -90,6 +90,8 @@ If frame $k$ fails its parity check or its line code check, bit $k$ of `block_fr
 | `26..27` | 13 | 2 | `crc` | Error check, section 5 | `SOURCED` `BOOK` Fig. 5.11 (field and position), `ASSUMED` (algorithm) |
 | `28..29` | 14 | 2 | `ack` | Acknowledgement flag, section 6 | `SOURCED` `BOOK` p. 102 |
 | `30..31` | 15 | 2 | `reserved` | Pass through unchanged | `SOURCED` `BOOK` Fig. 5.11 |
+
+`SPEC25` Table 3-6, p. 116, gives the same positions for every field.
 
 The figure gives field sizes. Positions that the text does not state follow from adding the sizes, and they agree with the positions the text does state (bytes 4, 5, 8, 28 and 29).
 
@@ -177,7 +179,7 @@ A sender reads the returned flag as follows.
 
 ## 7. Addressing
 
-Addresses are 16 bits. The four uppermost bits are not in use (`SOURCED` `BOOK` p. 109). `BOOK` takes this table from MOST Specification 3.0; whether every range is identical in Rev. 2.4 is not confirmed.
+Addresses are 16 bits. The four uppermost bits are not in use (`SOURCED` `BOOK` p. 109). `BOOK` takes this table from MOST Specification 3.0. `SPEC25` Table 3-7, p. 118, has the same ranges, but does not split `0x0300..0x03FF` any further. It names `0x03C8` as a broadcast address (p. 28) and does not mention `0x03FF`.
 
 | Range | Use | Accepted by an OpenRing25 receiver when | Source |
 | :--- | :--- | :--- | :--- |
@@ -216,7 +218,9 @@ Published behaviour:
 | Access is fair under high load, because priority does not depend on ring position | `SOURCED` `BOOK` p. 100 |
 | After a successful message, a node pauses for two messages | `SOURCED` `BOOK` p. 104 |
 | A failed message is repeated a configurable number of times, after a configurable delay | `SOURCED` `BOOK` p. 102 and 103 |
-| A blocking broadcast delays all other control messages until every node has acknowledged it | `SOURCED` `BOOK` p. 111 |
+| A blocking broadcast delays all other control messages until every node has acknowledged it | `SOURCED` `BOOK` p. 111; `SPEC25` p. 118 |
+| Each message has a priority from `0x00` (lowest) to `0x0F`. Where it sits in the arbitration bytes is not stated. | `SOURCED` `SPEC25` p. 175 |
+| The delay between retries must be the same in all nodes of a ring | `SOURCED` `SPEC25` p. 116 |
 
 The following must be known before a node can send a control message to real devices:
 

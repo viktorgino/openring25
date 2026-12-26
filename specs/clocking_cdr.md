@@ -176,6 +176,8 @@ Frame lock reports one result per completed frame while `LOCKED`, and exactly on
 - No result is given while `UNLOCKED`, `PREAMBLE_HUNT` or `TENTATIVE_LOCK`, so a long outage gives one loss result, not one per UI.
 - Consumers must pass the loss result on to control block sync, which then enters `BLOCK_UNLOCKED` (see `control_channel.md`).
 
+These results report every loss at once. The host filters them for network management: lock counts as stable after 75 to 115 ms without lock errors, and an accumulated unlocked time of 60 to 100 ms counts as a critical unlock (`SOURCED` `SPEC25` Table 3-19, p. 199).
+
 ---
 
 ## 5. Timing Slave Clock Synthesis (Digital PFD + PI Loop Filter)

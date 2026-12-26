@@ -331,7 +331,7 @@ provenance:
   version: { status: ORIGINAL }
   title: { status: ORIGINAL }
   compatibility: { status: ORIGINAL, note: "A design goal, not a tested property." }
-  constants: { status: SOURCED, source: "BOOK Table 5.1, p. 87" }
+  constants: { status: SOURCED, source: "BOOK Table 5.1, p. 87; SPEC25 Table 3-1, p. 108" }
   constants.uis_per_bit: { status: SOURCED, source: "US8311174 Figs. 2 to 5" }
   constants.frame_uis: { status: SOURCED, source: "US8311174 Fig. 9" }
   constants.preamble_uis: { status: DERIVED }
@@ -353,10 +353,10 @@ provenance:
   sample_rates.rate_48k.oversample_4x_rate_hz: { status: ORIGINAL }
   bmc_coding: { status: SOURCED, source: "US8311174 Figs. 2 to 7" }
   preambles: { status: ASSUMED, note: "S/PDIF (AES3) waveforms. No public source found for MOST25." }
-  boundary_descriptor: { status: SOURCED, source: "BOOK Table 5.1, p. 87 and Eq. 5.1, p. 88 to 89" }
+  boundary_descriptor: { status: SOURCED, source: "BOOK Table 5.1, p. 87 and Eq. 5.1, p. 88 to 89; SPEC25 p. 110" }
   boundary_descriptor.bit_range_msb_lsb: { status: ASSUMED, note: "Follows from bit_serialization_order." }
   boundary_descriptor.invalid_reserved_range: { status: DERIVED }
-  frame_layout: { status: SOURCED, source: "BOOK Table 5.1, p. 87", note: "Positions and sizes. wire_ui_range is DERIVED." }
+  frame_layout: { status: SOURCED, source: "BOOK Table 5.1, p. 87; SPEC25 Table 3-1, p. 108", note: "Positions and sizes. wire_ui_range is DERIVED." }
   frame_layout.preamble_slot.bit_range_msb_lsb: { status: ASSUMED, note: "Follows from bit_serialization_order." }
   frame_layout.boundary_descriptor.bit_range_msb_lsb: { status: ASSUMED, note: "Follows from bit_serialization_order." }
   frame_layout.frame_control_status.bit_range_msb_lsb: { status: ASSUMED, note: "Follows from bit_serialization_order." }
@@ -367,10 +367,10 @@ provenance:
   frame_layout.frame_control_status.bitfields: { status: CONFLICT, source: "US8154989 (trailer field 840)", note: "Published fields: 6-bit position delay, then a bundle bit. The BOOK does not name the fields." }
   frame_layout.frame_parity.description: { status: ASSUMED, note: "Parity sense and coverage." }
   parity: { status: ASSUMED }
-  parity.parity_wire_bit: { status: SOURCED, source: "BOOK Table 5.1, p. 87" }
-  control_block.fields: { status: SOURCED, source: "BOOK Fig. 5.11, p. 100 and p. 101 to 102" }
+  parity.parity_wire_bit: { status: SOURCED, source: "BOOK Table 5.1, p. 87; SPEC25 Table 3-1, p. 108" }
+  control_block.fields: { status: SOURCED, source: "BOOK Fig. 5.11, p. 100 and p. 101 to 102; SPEC25 Table 3-6, p. 116" }
   control_block.message_types: { status: SOURCED, source: "BOOK p. 101" }
-  control_block.address_map: { status: SOURCED, source: "BOOK Table 5.7, p. 109", note: "Taken there from MOST Specification 3.0." }
+  control_block.address_map: { status: SOURCED, source: "BOOK Table 5.7, p. 109; SPEC25 Table 3-7, p. 118", note: "BOOK takes it from MOST Specification 3.0. SPEC25 names broadcast address 0x03C8 on p. 28 but does not mention 0x03FF." }
   control_block.assumed_wire_profile: { status: ASSUMED }
   test_vectors: { status: ORIGINAL, note: "Chosen input values." }
   test_vectors.worked_frame_0.logical_byte_0: { status: DERIVED, note: "Inputs include ASSUMED and CONFLICT values. Not evidence about real MOST25 frames." }

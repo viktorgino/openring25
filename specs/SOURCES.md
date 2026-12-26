@@ -2,7 +2,7 @@
 # OpenRing25 Source Register
 
 **Document ID:** `OR25-SPEC-SRC-001`  
-**Revision:** `1.0.0`  
+**Revision:** `1.1.0`  
 
 This file defines how values in `/specs` are marked by source, and lists every document they cite.
 
@@ -30,6 +30,7 @@ Rules:
 | ID | Document | Used for |
 | :--- | :--- | :--- |
 | `BOOK` | A. Grzemba (ed.), *MOST: The Automotive Multimedia Network, From MOST25 to MOST150*, Franzis, 2011. Free download from the MOST Cooperation: <https://www.mostcooperation.com/fileadmin/content_filestorage/most-book/MOST_Book_2.pdf>. Page numbers are the printed ones. | Frame, control message, addresses, line code, fibre |
+| `SPEC25` | MOST Cooperation, *MOST Specification*, Rev. 2.5, 10/2006. Its document history (p. 237) states that it is no longer specified as confidential. | Frame, control message, addresses, timing |
 | `US8154989` | Xilinx patent, <https://patents.google.com/patent/US8154989B1/en> | Preamble types, super blocks, frame trailer |
 | `US8311174` | Xilinx patent, <https://patents.google.com/patent/US8311174B1/en> | Biphase units, frame and block synchronisation |
 | `AFBR` | Broadcom AFBR-1012/AFBR-2012 MOST transmitter and receiver data sheet, <https://static.datasheets.com/doc/6530861-broadcom-afbr-2012-ds.pdf> | MOST25 optical levels and signal timing |
@@ -38,7 +39,8 @@ Rules:
 
 Limits of these sources:
 
-* The MOST Specification itself (Rev. 2.4, 2.5 and 3.0) was not available. `BOOK` reproduces parts of it and names the revision for some figures and tables. Check every `ASSUMED` and `CONFLICT` value against the specification first if a copy becomes available.
+* `SPEC25` confirms the frame, control message and address layouts. It gives no preamble waveforms, bit order, parity sense, CRC algorithm, arbitration encoding or acknowledgement bits, so it closes none of the questions in section 3. Rev. 2.4 and 3.0 were not checked.
+* The MOST25 optical physical layer specification (Rev. 1.1, its addenda and the current sublayer specification), its compliance documents and the optical application note are marked "MOSTCO CONFIDENTIAL", for disclosure to member companies only. They were not used. They may only be cited here if the MOST Cooperation has released them to the public.
 * `US8154989` and `US8311174` describe a third party's controller. They are weaker evidence than `BOOK`.
 * `BOOK` describes some registers of commercial controllers in passing. Those passages are on the project's Red List and must not be copied into `/specs`. For this reason the control channel spec leaves out the default retry values that `BOOK` gives there. `BOOK` Fig. 5.13 is credited there to a controller data sheet, so message types are cited from the body text of p. 101 instead.
 
