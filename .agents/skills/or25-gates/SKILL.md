@@ -24,30 +24,33 @@ Pass criteria: all tests pass and coverage on `or25_ref` is at least 95%.
 ## 2. Register Map Sync Gate (PeakRDL)
 
 ```bash
-peakrdl regblock rdl/or25_regs.rdl -o rtl/host/generated/
-peakrdl c-header rdl/or25_regs.rdl -o sw/include/openring25/regs.h
+python3 scripts/gen_regs.py           # after changing rdl/or25_regs.rdl, then commit the result
+python3 scripts/gen_regs.py --check
 ```
 
-Pass criteria: both generated outputs stay in sync with `rdl/or25_regs.rdl`.
+Pass criteria: `--check` finds no missing, stale or extra file in `rtl/host/generated/` and `sw/include/openring25/regs.h`. Never edit those files by hand. Use the PeakRDL versions pinned in `.github/workflows/ci.yml`.
 
 ## 3. RTL Lint, Simulation & Formal Gate
 
 ```bash
-verilator --lint-only -Wall -Werror rtl/**/*.sv
+verilator --lint-only -Wall rtl/**/*.sv
 pytest sim/cocotb/
 sby -f sim/formal/fifo_proof.sby
 ```
 
-Pass criteria: zero lint warnings/errors, all Cocotb tests match `ref_model`, and formal proof passes.
+Pass criteria: zero lint warnings/errors (with `-Wall`, Verilator exits non-zero on any warning), all Cocotb tests match `ref_model`, and formal proof passes.
 
 ## 4. FPGA Synthesis & Timing Gate (iCE40UP5K / HX4K)
 
 ```bash
 yosys -p "synth_ice40 -top or25_top -json build/or25.json" rtl/**/*.sv
-nextpnr-ice40 --up5k --package sg48 --json build/or25.json --pcf hw/pins.pcf --asc build/or25.asc --freq 49.152
+nextpnr-ice40 --up5k --package sg48 --json build/or25.json --pcf hw/pins.pcf --asc build/or25.asc --freq 49.152 --report build/timing.json
+python3 scripts/check_timing.py build/timing.json
 ```
 
-Pass criteria: synthesis completes and `nextpnr-ice40` closes timing at `>= 49.152 MHz`.
+Pass criteria: synthesis completes and `check_timing.py` passes. It requires `clk_sys` to meet 49.152 MHz, `clk_fast` to meet 98.304 MHz, and paths between them to fit in the time between their closest edges.
+
+`hw/pins.pcf` must constrain the PLL input, for example `set_frequency clk_ref 24.576`. Without that line `nextpnr-ice40` checks `clk_fast` at only 49.152 MHz and still reports a pass.
 
 ## 5. Hardware ERC/DRC Gate
 

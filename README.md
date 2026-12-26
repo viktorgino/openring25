@@ -39,6 +39,8 @@ Run the SPDX header check locally:
 python3 scripts/check_spdx.py
 ```
 
+Files that cannot hold comments, such as KiCad files, carry the header in a sidecar file named `<file>.license`.
+
 ## Development Environment
 
 Open this repository in a VS Code Dev Container (`.devcontainer/devcontainer.json`) for a reproducible toolchain including:
@@ -54,8 +56,8 @@ Every pull request and push to `main` runs the automated verification gates defi
 
 1. SPDX license header hygiene (`scripts/check_spdx.py`)
 2. Python golden model (`pytest` with >= 95% coverage)
-3. PeakRDL register map sync (`regblock` + `c-header`)
-4. RTL lint (`verilator --lint-only -Wall -Werror`), Cocotb simulation, and SymbiYosys formal proofs
-5. iCE40UP5K synthesis & timing closure (`yosys` + `nextpnr-ice40` at >= 49.152 MHz)
+3. PeakRDL register map sync (`scripts/gen_regs.py --check`) and tests of the gate scripts
+4. RTL lint (`verilator --lint-only -Wall`), Cocotb simulation, and SymbiYosys formal proofs
+5. iCE40UP5K synthesis & timing closure (`yosys` + `nextpnr-ice40`, with `clk_sys` at 49.152 MHz and `clk_fast` at 98.304 MHz checked by `scripts/check_timing.py`)
 6. KiCad schematic ERC & PCB DRC (`kicad-cli`)
 7. C++20 driver build & CTest suite

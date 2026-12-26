@@ -103,13 +103,12 @@ For every task or feature ticket, the Orchestrator **MUST** execute the followin
 * **Register Map Sync Gate (PeakRDL):**
 
   ```bash
-  peakrdl regblock rdl/or25_regs.rdl -o rtl/host/generated/
-  peakrdl c-header rdl/or25_regs.rdl -o sw/include/openring25/regs.h
+  python3 scripts/gen_regs.py --check
   ```
 * **RTL Lint, Simulation & Formal Gate:**
 
   ```bash
-  verilator --lint-only -Wall -Werror rtl/**/*.sv
+  verilator --lint-only -Wall rtl/**/*.sv
   pytest sim/cocotb/
   sby -f sim/formal/fifo_proof.sby
   ```
@@ -117,7 +116,8 @@ For every task or feature ticket, the Orchestrator **MUST** execute the followin
 
   ```bash
   yosys -p "synth_ice40 -top or25_top -json build/or25.json" rtl/**/*.sv
-  nextpnr-ice40 --up5k --package sg48 --json build/or25.json --pcf hw/pins.pcf --asc build/or25.asc --freq 49.152
+  nextpnr-ice40 --up5k --package sg48 --json build/or25.json --pcf hw/pins.pcf --asc build/or25.asc --freq 49.152 --report build/timing.json
+  python3 scripts/check_timing.py build/timing.json
   ```
 * **Hardware ERC/DRC Gate:**
 

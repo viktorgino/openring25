@@ -41,16 +41,18 @@ RUN set -eux; \
     tar -xzf "/tmp/${TARBALL}" -C /opt; \
     rm -f "/tmp/${TARBALL}"
 
-# Dedicated Python virtual environment for verification, register generation, and EDA scripting
+# Dedicated Python virtual environment for verification, register generation, and EDA scripting.
+# Generated register files depend on the PeakRDL versions. Keep .github/workflows/ci.yml in step.
 RUN python3 -m venv /opt/or25-venv \
     && /opt/or25-venv/bin/pip install --no-cache-dir --upgrade pip \
     && /opt/or25-venv/bin/pip install --no-cache-dir \
         pytest \
         pytest-cov \
         cocotb \
-        peakrdl \
-        peakrdl-regblock \
-        peakrdl-cheader \
+        peakrdl==1.5.0 \
+        peakrdl-regblock==1.3.1 \
+        peakrdl-cheader==1.2.0 \
+        systemrdl-compiler==1.33.0 \
         pyyaml \
         skidl
 
