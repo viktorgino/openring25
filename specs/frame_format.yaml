@@ -1,0 +1,292 @@
+# SPDX-License-Identifier: MIT
+# OpenRing25 Declarative Frame Format & Protocol Constants Schema
+# Compatible with the MOST25 physical and link layers.
+
+schema_id: "openring25.frame_format.v1"
+version: "1.0.0"
+title: "OpenRing25 512-Bit Frame Format Specification"
+compatibility: "compatible with the MOST25 physical and link layers"
+
+constants:
+  frame_bytes: 64
+  frame_bits: 512
+  uis_per_bit: 2
+  frame_uis: 1024
+  preamble_bits_equivalent: 4
+  preamble_uis: 8
+  bmc_encoded_bits_per_frame: 508
+  bmc_encoded_uis_per_frame: 1016
+  quadlet_bytes: 4
+  shared_payload_bytes: 60
+  shared_payload_quadlets: 15
+  control_slice_bytes_per_frame: 2
+  control_block_frames: 16
+  control_block_bytes: 32
+  bit_serialization_order: "MSB_FIRST"
+  network_byte_order: "BIG_ENDIAN"
+
+sample_rates:
+  rate_44k1:
+    fs_hz: 44100
+    bit_rate_bps: 22579200
+    ui_rate_hz: 45158400
+    ddr_io_clk_hz: 90316800
+    oversample_4x_rate_hz: 180633600
+    frame_period_ns: 22675.736961
+    ui_period_ns: 22.144274
+  rate_48k:
+    fs_hz: 48000
+    bit_rate_bps: 24576000
+    ui_rate_hz: 49152000
+    ddr_io_clk_hz: 98304000
+    oversample_4x_rate_hz: 196608000
+    frame_period_ns: 20833.333333
+    ui_period_ns: 20.345052
+
+bmc_coding:
+  uis_per_bit: 2
+  start_of_bit_transition: true
+  encoding_table:
+    prev_ui_0:
+      bit_0:
+        uis: "11"
+        ui_list: [1, 1]
+        next_prev_ui: 1
+      bit_1:
+        uis: "10"
+        ui_list: [1, 0]
+        next_prev_ui: 0
+    prev_ui_1:
+      bit_0:
+        uis: "00"
+        ui_list: [0, 0]
+        next_prev_ui: 0
+      bit_1:
+        uis: "01"
+        ui_list: [0, 1]
+        next_prev_ui: 1
+  valid_run_lengths_ui: [1, 2]
+  violation_min_run_length_ui: 3
+
+preambles:
+  OR25_PREAMBLE_BLOCK:
+    logical_nibble: 0xB
+    logical_nibble_bin: "1011"
+    role: "Frame 0 of 16-frame control block"
+    frame_index_constraint: 0
+    ui_after_prev_0: "11101000"
+    ui_after_prev_0_hex: 0xE8
+    ui_after_prev_1: "00010111"
+    ui_after_prev_1_hex: 0x17
+    ones_count: 4
+    zeros_count: 4
+    preserves_trailing_polarity: true
+  OR25_PREAMBLE_FRAME:
+    logical_nibble: 0xD
+    logical_nibble_bin: "1101"
+    role: "Normal frames 1..15 within 16-frame control block"
+    frame_index_constraint: [1, 15]
+    ui_after_prev_0: "11100010"
+    ui_after_prev_0_hex: 0xE2
+    ui_after_prev_1: "00011101"
+    ui_after_prev_1_hex: 0x1D
+    ones_count: 4
+    zeros_count: 4
+    preserves_trailing_polarity: true
+  OR25_PREAMBLE_ALT:
+    logical_nibble: 0xE
+    logical_nibble_bin: "1110"
+    role: "Secondary / ring-initialization / diagnostic marker"
+    frame_index_constraint: "any"
+    ui_after_prev_0: "11100100"
+    ui_after_prev_0_hex: 0xE4
+    ui_after_prev_1: "00011011"
+    ui_after_prev_1_hex: 0x1B
+    ones_count: 4
+    zeros_count: 4
+    preserves_trailing_polarity: true
+
+boundary_descriptor:
+  byte_index: 0
+  bit_range_msb_lsb: [3, 0]
+  wire_bit_range: [4, 7]
+  wire_ui_range: [8, 15]
+  valid_min: 6
+  valid_max: 15
+  invalid_reserved_range: [0, 5]
+  formulas:
+    sync_quadlets: "BD"
+    sync_bytes: "4 * BD"
+    async_quadlets: "15 - BD"
+    async_bytes: "4 * (15 - BD)"
+    sync_byte_start: 1
+    sync_byte_end: "4 * BD"
+    async_byte_start: "4 * BD + 1"
+    async_byte_end: 60
+  allocations:
+    - { bd: 6,  sync_quadlets: 6,  sync_bytes: 24, sync_range: [1, 24], async_quadlets: 9, async_bytes: 36, async_range: [25, 60] }
+    - { bd: 7,  sync_quadlets: 7,  sync_bytes: 28, sync_range: [1, 28], async_quadlets: 8, async_bytes: 32, async_range: [29, 60] }
+    - { bd: 8,  sync_quadlets: 8,  sync_bytes: 32, sync_range: [1, 32], async_quadlets: 7, async_bytes: 28, async_range: [33, 60] }
+    - { bd: 9,  sync_quadlets: 9,  sync_bytes: 36, sync_range: [1, 36], async_quadlets: 6, async_bytes: 24, async_range: [37, 60] }
+    - { bd: 10, sync_quadlets: 10, sync_bytes: 40, sync_range: [1, 40], async_quadlets: 5, async_bytes: 20, async_range: [41, 60] }
+    - { bd: 11, sync_quadlets: 11, sync_bytes: 44, sync_range: [1, 44], async_quadlets: 4, async_bytes: 16, async_range: [45, 60] }
+    - { bd: 12, sync_quadlets: 12, sync_bytes: 48, sync_range: [1, 48], async_quadlets: 3, async_bytes: 12, async_range: [49, 60] }
+    - { bd: 13, sync_quadlets: 13, sync_bytes: 52, sync_range: [1, 52], async_quadlets: 2, async_bytes: 8,  async_range: [53, 60] }
+    - { bd: 14, sync_quadlets: 14, sync_bytes: 56, sync_range: [1, 56], async_quadlets: 1, async_bytes: 4,  async_range: [57, 60] }
+    - { bd: 15, sync_quadlets: 15, sync_bytes: 60, sync_range: [1, 60], async_quadlets: 0, async_bytes: 0,  async_range: null }
+
+frame_layout:
+  - name: "preamble_slot"
+    byte_range: [0, 0]
+    bit_range_msb_lsb: [7, 4]
+    wire_bit_range: [0, 3]
+    wire_ui_range: [0, 7]
+    width_bits: 4
+    line_coding: "PREAMBLE_VIOLATION_8UI"
+    description: "Replaced on wire by 8-UI preamble violation; logical nibble 0xB, 0xD, or 0xE."
+
+  - name: "boundary_descriptor"
+    byte_range: [0, 0]
+    bit_range_msb_lsb: [3, 0]
+    wire_bit_range: [4, 7]
+    wire_ui_range: [8, 15]
+    width_bits: 4
+    line_coding: "BMC"
+    description: "4-bit Boundary Descriptor (BD in 6..15) partitioning Bytes 1..60 into sync and async quadlets."
+
+  - name: "shared_payload"
+    byte_range: [1, 60]
+    bit_range_msb_lsb: [7, 0]
+    wire_bit_range: [8, 487]
+    wire_ui_range: [16, 975]
+    width_bits: 480
+    line_coding: "BMC"
+    subregions:
+      sync_payload:
+        byte_start: 1
+        byte_end_expr: "4 * BD"
+        length_bytes_expr: "4 * BD"
+        length_bytes_range: [24, 60]
+        description: "Synchronous TDM streaming audio/isochronous channels."
+      async_payload:
+        byte_start_expr: "4 * BD + 1"
+        byte_end: 60
+        length_bytes_expr: "4 * (15 - BD)"
+        length_bytes_range: [36, 0]
+        description: "Asynchronous packet-data channel slice (0 bytes when BD == 15)."
+
+  - name: "control_slice"
+    byte_range: [61, 62]
+    bit_range_msb_lsb: [7, 0]
+    wire_bit_range: [488, 503]
+    wire_ui_range: [976, 1007]
+    width_bits: 16
+    line_coding: "BMC"
+    subfields:
+      - { name: "c0", byte_index: 61, wire_bit_range: [488, 495], block_byte_expr: "2 * frame_index" }
+      - { name: "c1", byte_index: 62, wire_bit_range: [496, 503], block_byte_expr: "2 * frame_index + 1" }
+    description: "2-byte control channel slice; 16 consecutive frames (0..15) assemble one 32-byte Control Block."
+
+  - name: "frame_control_status"
+    byte_range: [63, 63]
+    bit_range_msb_lsb: [7, 1]
+    wire_bit_range: [504, 510]
+    wire_ui_range: [1008, 1021]
+    width_bits: 7
+    line_coding: "BMC"
+    bitfields:
+      - name: "ring_lock"
+        byte_bit: 7
+        status_bit: 6
+        wire_bit: 504
+        description: "1 = Upstream / Timing Master confirms ring PLL and frame lock; 0 = unlocked."
+      - name: "net_active"
+        byte_bit: 6
+        status_bit: 5
+        wire_bit: 505
+        description: "1 = Ring logical communication active; 0 = standby or shutdown pending."
+      - name: "bd_change_pending"
+        byte_bit: 5
+        status_bit: 4
+        wire_bit: 506
+        description: "1 = Boundary descriptor update scheduled at next OR25_PREAMBLE_BLOCK (frame_index 0)."
+      - name: "ctrl_arb_active"
+        byte_bit: 4
+        status_bit: 3
+        wire_bit: 507
+        description: "1 = Control channel block currently busy or undergoing active arbitration."
+      - name: "async_active"
+        byte_bit: 3
+        status_bit: 2
+        wire_bit: 508
+        description: "1 = Current frame async_payload carries active packet data; 0 = idle/padding."
+      - name: "rx_err_flag"
+        byte_bit: 2
+        status_bit: 1
+        wire_bit: 509
+        description: "1 = Upstream node observed BMC or parity error and regenerated frame (cleared by Master)."
+      - name: "admin_flag"
+        byte_bit: 1
+        status_bit: 0
+        wire_bit: 510
+        description: "1 = Administrative / ring-discovery / diagnostic frame; 0 = normal operational frame."
+
+  - name: "frame_parity"
+    byte_range: [63, 63]
+    bit_range_msb_lsb: [0, 0]
+    wire_bit_range: [511, 511]
+    wire_ui_range: [1022, 1023]
+    width_bits: 1
+    line_coding: "BMC"
+    description: "Even parity bit over wire_bits[4..510] so XOR(wire_bits[4..511]) == 0."
+
+parity:
+  type: "EVEN"
+  covered_data_wire_bits: [4, 510]
+  covered_data_bit_count: 507
+  parity_wire_bit: 511
+  total_checked_bmc_bits: 508
+  compute_formula: "XOR(wire_bits[4..510])"
+  verify_invariant: "XOR(wire_bits[4..511]) == 0"
+  frame_dc_balance_ones: 512
+  frame_dc_balance_zeros: 512
+  preserves_frame_trailing_ui_polarity: true
+
+control_block_crc16:
+  algorithm: "CRC-16/CCITT-FALSE"
+  width_bits: 16
+  poly: 0x1021
+  init: 0xFFFF
+  refin: false
+  refout: false
+  xorout: 0x0000
+  covered_block_byte_range: [0, 27]
+  crc_block_byte_range: [28, 29]
+  status_block_byte_range: [30, 31]
+  check_ascii_123456789: 0x29B1
+  valid_30byte_residue: 0x0000
+
+test_vectors:
+  worked_frame_0:
+    description: "Block-start frame (0xB), BD=10 (40B sync, 20B async), sync=0x01..0x28, async=20x0x00, ctrl=[0xC1, 0x19], status7=0b1101000"
+    preamble_name: "OR25_PREAMBLE_BLOCK"
+    logical_byte_0: 0xBA
+    boundary_descriptor: 10
+    sync_bytes_hex: "0102030405060708090A0B0C0D0E0F101112131415161718191A1B1C1D1E1F202122232425262728"
+    async_bytes_hex: "0000000000000000000000000000000000000000"
+    control_slice_hex: "C119"
+    frame_control_status_7bit: 0x68
+    computed_frame_parity: 1
+    byte_63: 0xD1
+    after_prev_ui_0:
+      first_24_uis: "111010001011010011001100"
+      last_16_uis: "1010110100110010"
+      ones_count: 512
+      zeros_count: 512
+      ending_prev_ui: 0
+    after_prev_ui_1:
+      first_24_uis: "000101110100101100110011"
+      last_16_uis: "0101001011001101"
+      ones_count: 512
+      zeros_count: 512
+      ending_prev_ui: 1

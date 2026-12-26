@@ -1,0 +1,371 @@
+# SPDX-License-Identifier: MIT
+"""End-to-end CDR, jitter/DCD/ppm impairment, Frame Lock FSM, and PI loop tests."""
+
+from __future__ import annotations
+
+import math
+import random
+import pytest
+
+from or25_ref import (
+    FrameControlStatus,
+    FrameLockState,
+    Or25BlockSyncFsm,
+    Or25ControlBlock,
+    Or25DigitalPiLoop,
+    Or25Frame,
+    Or25FrameLockFsm,
+    Or25QuadCdr,
+    PreambleType,
+    synthesize_quad_oversampled_stream,
+)
+
+VECTOR_C_RX_HEX = (
+    "C1 19 01 02 01 00 10 20 00 0C DE AD BE EF "
+    "00 00 00 00 00 00 00 00 00 00 00 00 00 00 "
+    "C3 98 A0 11"
+)
+VECTOR_D_RX_HEX = (
+    "F0 8C FF FF 00 01 01 0A BB 80 00 04 00 00 "
+    "00 00 00 00 00 00 00 00 00 00 00 00 00 00 "
+    "9E 24 A0 13"
+)
+
+
+def _build_3block_stream(seed: int = 25) -> tuple[list[Or25Frame], list[int], Or25ControlBlock, Or25ControlBlock]:
+    """Construct 48 frames (3 x 16-frame control blocks = 49,152 UIs) with Vectors C & D."""
+    rng = random.Random(seed)
+    blk0 = Or25ControlBlock(
+        arbitration_prio=0x00,
+        msg_type_flags=0x00,
+        target_addr=0x0000,
+        source_addr=0x0000,
+        payload=bytes(22),
+    )
+    blk1, _ = Or25ControlBlock.unpack(bytes.fromhex(VECTOR_C_RX_HEX))
+    blk2, _ = Or25ControlBlock.unpack(bytes.fromhex(VECTOR_D_RX_HEX))
+
+    frames: list[Or25Frame] = []
+    all_uis: list[int] = []
+    prev_ui = 0
+    for block in (blk0, blk1, blk2):
+        for k, sl in enumerate(block.to_control_slices()):
+            bd = 10
+            frame = Or25Frame(
+                preamble=PreambleType.BLOCK if k == 0 else PreambleType.FRAME,
+                boundary_descriptor=bd,
+                sync_payload=rng.randbytes(4 * bd),
+                async_payload=rng.randbytes(4 * (15 - bd)),
+                control_slice=sl,
+                status=FrameControlStatus(ring_lock=True, net_active=True),
+            )
+            frames.append(frame)
+            f_uis, prev_ui = frame.encode_uis(prev_ui=prev_ui)
+            all_uis.extend(f_uis)
+
+    # Append 2 trailing guard frames so oversampled stream covers Frame 47 completion even at -200 ppm
+    for k in range(2):
+        guard = Or25Frame(
+            preamble=PreambleType.BLOCK if k == 0 else PreambleType.FRAME,
+            boundary_descriptor=10,
+            sync_payload=bytes(40),
+            async_payload=bytes(20),
+            control_slice=b"\x00\x00",
+        )
+        g_uis, prev_ui = guard.encode_uis(prev_ui=prev_ui)
+        all_uis.extend(g_uis)
+
+    return frames, all_uis, blk1, blk2
+
+
+@pytest.mark.parametrize("initial_phase_ui", [0.05, 0.30, 0.55, 0.80])
+def test_cdr_zero_ppm_across_all_initial_sampling_phases(initial_phase_ui: float) -> None:
+    frames, tx_uis, blk1, blk2 = _build_3block_stream()
+    rx_q_stream = synthesize_quad_oversampled_stream(
+        tx_uis, ppm_offset=0.0, initial_phase_ui=initial_phase_ui
+    )
+
+    cdr = Or25QuadCdr(n_cdr=8)
+    flock = Or25FrameLockFsm(k_lock=3, k_loss=3)
+    bsync = Or25BlockSyncFsm()
+
+    recovered_uis = cdr.process_stream(rx_q_stream)
+    outputs = flock.push_uis(recovered_uis)
+    assert len(outputs) >= 45
+    assert all(o.preamble_ok and o.bmc_ok and o.parity_ok for o in outputs)
+
+    emitted_blocks: list[Or25ControlBlock] = []
+    for out in outputs:
+        res = bsync.step(
+            frame_locked=out.frame_locked,
+            preamble=out.preamble_type,
+            control_slice=out.frame.control_slice if out.frame else b"\x00\x00",
+            frame_err=not (out.preamble_ok and out.bmc_ok and out.parity_ok),
+        )
+        if res is not None:
+            blk, crc_ok = res
+            assert crc_ok is True
+            emitted_blocks.append(blk)
+
+    assert emitted_blocks[:2] == [blk1, blk2]
+    # Verify decoded frames 16..47 match TX frames bit-for-bit
+    decoded_frames = [o.frame for o in outputs if o.frame is not None]
+    for target_frame in frames[16:48]:
+        assert target_frame in decoded_frames
+
+
+@pytest.mark.parametrize("ppm_offset", [200.0, -200.0])
+def test_cdr_tracks_plus_and_minus_200_ppm_with_wraparound(ppm_offset: float) -> None:
+    frames, tx_uis, blk1, blk2 = _build_3block_stream(seed=42)
+    rx_q_stream = synthesize_quad_oversampled_stream(
+        tx_uis, ppm_offset=ppm_offset, initial_phase_ui=0.18
+    )
+
+    cdr = Or25QuadCdr(n_cdr=8)
+    ui_counts_seen: set[int] = set()
+    recovered_uis: list[int] = []
+    for rx_q in rx_q_stream:
+        uis = cdr.step_cycle(rx_q)
+        ui_counts_seen.add(len(uis))
+        recovered_uis.extend(uis)
+
+    if ppm_offset > 0:
+        assert cdr.early_step_count > 0
+        assert 2 in ui_counts_seen  # Exercised early wrap 0 -> 3 (2 UIs in 1 cycle)
+    else:
+        assert cdr.late_step_count > 0
+        assert 0 in ui_counts_seen  # Exercised late wrap 3 -> 0 (0 UIs in 1 cycle)
+
+    flock = Or25FrameLockFsm(k_lock=3, k_loss=3)
+    bsync = Or25BlockSyncFsm()
+    outputs = flock.push_uis(recovered_uis)
+    assert all(o.preamble_ok and o.bmc_ok and o.parity_ok for o in outputs)
+
+    emitted_blocks: list[Or25ControlBlock] = []
+    for out in outputs:
+        assert out.frame is not None
+        res = bsync.step(out.frame_locked, out.preamble_type, out.frame.control_slice)
+        if res is not None:
+            blk, crc_ok = res
+            assert crc_ok is True
+            emitted_blocks.append(blk)
+
+    assert emitted_blocks[:2] == [blk1, blk2]
+    decoded_frames = [o.frame for o in outputs]
+    for tf in frames[16:48]:
+        assert tf in decoded_frames
+
+
+@pytest.mark.parametrize("dcd_ui", [0.15, -0.15])
+def test_cdr_tolerates_duty_cycle_distortion_and_combined_jitter(dcd_ui: float) -> None:
+    _, tx_uis, blk1, blk2 = _build_3block_stream(seed=99)
+    rng = random.Random(99)
+    # Combined sinusoidal + random jitter bounded to +-0.14 UI alongside DCD and +-150 ppm offset
+    jitter = [
+        0.08 * math.sin(2.0 * math.pi * i / 37.0) + rng.uniform(-0.06, 0.06)
+        for i in range(len(tx_uis) + 1)
+    ]
+    ppm = 150.0 if dcd_ui > 0 else -150.0
+    rx_q_stream = synthesize_quad_oversampled_stream(
+        tx_uis,
+        ppm_offset=ppm,
+        initial_phase_ui=0.22,
+        dcd_ui=dcd_ui,
+        jitter_ui=jitter,
+    )
+
+    cdr = Or25QuadCdr(n_cdr=8)
+    flock = Or25FrameLockFsm(k_lock=3, k_loss=3)
+    bsync = Or25BlockSyncFsm()
+
+    outputs = flock.push_uis(cdr.process_stream(rx_q_stream))
+    assert all(o.preamble_ok and o.bmc_ok and o.parity_ok for o in outputs)
+
+    emitted_blocks = []
+    for out in outputs:
+        assert out.frame is not None
+        res = bsync.step(out.frame_locked, out.preamble_type, out.frame.control_slice)
+        if res is not None:
+            blk, crc_ok = res
+            assert crc_ok is True
+            emitted_blocks.append(blk)
+
+    assert emitted_blocks[:2] == [blk1, blk2]
+
+
+def test_frame_lock_fsm_midframe_lock_false_candidate_flywheel_and_los() -> None:
+    rng = random.Random(25)
+    per_frame_uis: list[list[int]] = []
+    prev_ui = 0
+    for idx in range(12):
+        f = Or25Frame(
+            preamble=PreambleType.BLOCK if idx % 4 == 0 else PreambleType.FRAME,
+            boundary_descriptor=8,
+            sync_payload=rng.randbytes(32),
+            async_payload=rng.randbytes(28),
+            control_slice=bytes([idx, idx ^ 0xFF]),
+        )
+        u, prev_ui = f.encode_uis(prev_ui=prev_ui)
+        per_frame_uis.append(u)
+
+    fsm = Or25FrameLockFsm(k_lock=3, k_loss=3, los_timeout=64)
+    assert fsm.state == FrameLockState.UNLOCKED
+
+    # 1. Start mid-frame inside Frame 0 (offset 337 UIs): should enter PREAMBLE_HUNT, then TENTATIVE_LOCK at Frame 1
+    fsm.push_uis(per_frame_uis[0][337:])
+    assert fsm.state == FrameLockState.PREAMBLE_HUNT
+
+    fsm.push_uis(per_frame_uis[1][:8])
+    assert fsm.state == FrameLockState.TENTATIVE_LOCK
+    assert fsm.lock_cnt == 0
+    assert fsm.frame_locked is False
+
+    # 2. Corrupt Frame 2's preamble during TENTATIVE_LOCK -> immediately drops back to PREAMBLE_HUNT
+    fsm.push_uis(per_frame_uis[1][8:])
+    corrupted_f2 = list(per_frame_uis[2])
+    corrupted_f2[1] ^= 1
+    fsm.push_uis(corrupted_f2[:8])
+    assert fsm.state == FrameLockState.PREAMBLE_HUNT
+    assert fsm.frame_locked is False
+
+    # 3. Clean Frames 3, 4, 5, 6 acquire TENTATIVE_LOCK at Frame 3 and confirm K_lock=3 at Frame 6
+    fsm.push_uis(corrupted_f2[8:])
+    assert fsm.push_uis(per_frame_uis[3]) == []
+    assert fsm.state == FrameLockState.TENTATIVE_LOCK
+    assert fsm.push_uis(per_frame_uis[4]) == []
+    assert fsm.lock_cnt == 1
+    assert fsm.push_uis(per_frame_uis[5]) == []
+    assert fsm.lock_cnt == 2
+    out_f6 = fsm.push_uis(per_frame_uis[6])
+    assert fsm.state == FrameLockState.LOCKED
+    assert fsm.frame_locked is True
+    assert len(out_f6) == 1
+    assert out_f6[0].preamble_ok is True and out_f6[0].parity_ok is True
+
+    # 4. Corrupt 2 consecutive preambles (Frames 7 & 8) -> flywheel stays LOCKED (loss_cnt=1, 2)
+    for idx in (7, 8):
+        bad = list(per_frame_uis[idx])
+        bad[0] ^= 1
+        out_bad = fsm.push_uis(bad)
+        assert fsm.state == FrameLockState.LOCKED
+        assert fsm.frame_locked is True
+        assert len(out_bad) == 1
+        assert out_bad[0].preamble_ok is False
+
+    # Valid Frame 9 resets loss_cnt back to 0!
+    out_f9 = fsm.push_uis(per_frame_uis[9])
+    assert fsm.state == FrameLockState.LOCKED
+    assert fsm.loss_cnt == 0
+    assert len(out_f9) == 1 and out_f9[0].preamble_ok is True
+
+    # 5. Corrupt 3 consecutive preambles (K_loss = 3) -> unlocks to PREAMBLE_HUNT
+    for step_num in range(1, 4):
+        bad = list(per_frame_uis[10])
+        bad[1] ^= 1
+        fsm.push_uis(bad)
+        if step_num < 3:
+            assert fsm.state == FrameLockState.LOCKED
+        else:
+            assert fsm.state == FrameLockState.PREAMBLE_HUNT
+            assert fsm.frame_locked is False
+
+    # 6. Flatline 70 identical UIs triggers LOS watchdog -> UNLOCKED, and pll_locked=False keeps UNLOCKED
+    fsm.push_uis([0] * 70)
+    assert fsm.signal_lost is True
+    assert fsm.state == FrameLockState.UNLOCKED
+
+    fsm.push_uis(per_frame_uis[0][:32], pll_locked=False)
+    assert fsm.state == FrameLockState.UNLOCKED
+
+
+def test_digital_pi_loop_response_clamping_and_holdover() -> None:
+    pi = Or25DigitalPiLoop(
+        kp=100.0,
+        ki=25.0,
+        u_mid=32768,
+        u_min=0,
+        u_max=65535,
+        i_min=-10000.0,
+        i_max=10000.0,
+    )
+    assert pi.update(0.0, locked=True) == 32768
+
+    # Positive step error grows integrator monotonically
+    u1 = pi.update(4.0, locked=True)  # I=100, P=400 -> 32768 + 500 = 33268
+    u2 = pi.update(4.0, locked=True)  # I=200, P=400 -> 32768 + 600 = 33368
+    assert u1 == 33268
+    assert u2 == 33368
+
+    # Holdover (locked=False) freezes integrator despite huge transient phase error
+    saved_i = pi.integrator
+    u_hold = pi.update(500.0, locked=False)
+    assert pi.integrator == saved_i
+    assert u_hold == round(32768 + saved_i)
+
+    # Anti-windup clamping at upper and lower bounds
+    for _ in range(1000):
+        u_hi = pi.update(500.0, locked=True)
+    assert pi.integrator == 10000.0
+    assert u_hi == 65535
+
+    for _ in range(1000):
+        u_lo = pi.update(-500.0, locked=True)
+    assert pi.integrator == -10000.0
+    assert u_lo == 0
+
+    pi.reset()
+    assert pi.integrator == 0.0
+    assert pi.update(0.0, locked=True) == 32768
+
+
+def test_cdr_framelock_and_pi_defensive_branches() -> None:
+    assert synthesize_quad_oversampled_stream([]) == []
+
+    with pytest.raises(ValueError):
+        Or25QuadCdr(n_cdr=0)
+    with pytest.raises(ValueError):
+        Or25QuadCdr(initial_phase=4)
+    with pytest.raises(ValueError):
+        Or25FrameLockFsm(k_lock=0)
+    with pytest.raises(ValueError):
+        Or25DigitalPiLoop(kp=1.0, ki=1.0, u_min=100, u_max=50)
+
+    cdr = Or25QuadCdr(n_cdr=4, initial_phase=1)
+    cdr.step_cycle((0, 1, 1, 0))
+    cdr.reset()
+    assert cdr.phase == 1 and cdr.err_acc == 0
+
+    # Verify locked frame with internal BMC coding violation returns bmc_ok=False without unlocking
+    flock = Or25FrameLockFsm(k_lock=1, k_loss=3)
+    prev_ui = 0
+    stream: list[int] = [1, 0]  # Initial transition into trailing prev_ui=0 before Frame 0
+    for _ in range(2):
+        f = Or25Frame(
+            preamble=PreambleType.BLOCK,
+            boundary_descriptor=6,
+            sync_payload=bytes(24),
+            async_payload=bytes(36),
+            control_slice=b"\x00\x00",
+        )
+        u, prev_ui = f.encode_uis(prev_ui=prev_ui)
+        stream.extend(u)
+    # Inject BMC violation inside the 3rd frame body (after valid preamble)
+    f3 = Or25Frame(
+        preamble=PreambleType.FRAME,
+        boundary_descriptor=6,
+        sync_payload=bytes(24),
+        async_payload=bytes(36),
+        control_slice=b"\x00\x00",
+    )
+    u3, _ = f3.encode_uis(prev_ui=prev_ui)
+    u3[40] = u3[39]  # Violate BMC start-of-bit transition
+    stream.extend(u3)
+
+    outs = flock.push_uis(stream)
+    assert len(outs) == 2
+    assert outs[0].bmc_ok is True
+    assert outs[1].preamble_ok is True
+    assert outs[1].bmc_ok is False
+    assert outs[1].frame is None
+    assert flock.frame_locked is True
+

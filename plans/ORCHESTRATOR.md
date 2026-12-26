@@ -176,9 +176,9 @@ The Orchestrator tracks progress by checking off these milestones sequentially. 
 
 ### Phase 1: Clean-Room Spec Distillation & Golden Model
 
-* \[ \] Author `/specs/phy_layer.md`, `/specs/frame_format.yaml`, `/specs/control_channel.md`, and `/specs/clocking_cdr.md`.
-* \[ \] Implement `ref_model/or25_ref`: biphase-mark encoder/decoder, preamble generator/detector, 512-bit frame packer/unpacker, 16-frame control block assembler, and parity/CRC calculators.
-* \[ \] Achieve $\ge 95\%$ test coverage on `ref_model` including bit-error and jitter-injection tests.
+* \[x\] Author `/specs/phy_layer.md`, `/specs/frame_format.yaml`, `/specs/control_channel.md`, and `/specs/clocking_cdr.md`.
+* \[x\] Implement `ref_model/or25_ref`: biphase-mark encoder/decoder, preamble generator/detector, 512-bit frame packer/unpacker, 16-frame control block assembler, and parity/CRC calculators.
+* \[x\] Achieve $\ge 95\%$ test coverage on `ref_model` including bit-error and jitter-injection tests.
 
 ### Phase 2: Hardware PHY & Clock Recovery Prototype
 
