@@ -193,6 +193,75 @@ def test_cdr_tolerates_duty_cycle_distortion_and_combined_jitter(dcd_ui: float) 
     assert emitted_blocks[:2] == [blk1, blk2]
 
 
+# Average distortion and total edge jitter in UI, at the receiver output limits in
+# specs/phy_layer.md section 2.3: 1 UI high pulses stay between 0.743 and 1.40 UI
+SP4_LIMIT_SIGNALS = [(0.316, 0.0), (0.316, 0.084), (-0.15, 0.0), (-0.15, 0.107)]
+
+
+def _short_stream(payload: str, num_frames: int = 9) -> list[int]:
+    rng = random.Random(7)
+    uis: list[int] = []
+    prev_ui = 0
+    for k in range(num_frames):
+        data = {"zeros": bytes(60), "ones": b"\xff" * 60, "random": rng.randbytes(60)}[payload]
+        frame = Or25Frame(
+            preamble=PreambleType.BLOCK if k == 0 else PreambleType.FRAME,
+            boundary_descriptor=10,
+            sync_payload=data[:40],
+            async_payload=data[40:],
+            control_slice=data[:2],
+        )
+        f_uis, prev_ui = frame.encode_uis(prev_ui=prev_ui)
+        uis += f_uis
+    return uis
+
+
+@pytest.mark.parametrize("payload", ["random", "zeros", "ones"])
+@pytest.mark.parametrize(("dcd_ui", "jitter_pp"), SP4_LIMIT_SIGNALS)
+@pytest.mark.parametrize("ppm_offset", [0.0, 1.0])
+def test_cdr_locks_from_every_starting_phase_at_the_receiver_limits(
+    payload: str, dcd_ui: float, jitter_pp: float, ppm_offset: float
+) -> None:
+    uis = _short_stream(payload)
+    rng = random.Random(11)
+    jitter = [rng.uniform(-0.5, 0.5) * jitter_pp for _ in range(len(uis) + 1)]
+    for sixteenth in range(16):
+        cdr = Or25QuadCdr()
+        flock = Or25FrameLockFsm()
+        outs = flock.push_uis(
+            cdr.process_stream(
+                synthesize_quad_oversampled_stream(
+                    uis,
+                    ppm_offset=ppm_offset,
+                    initial_phase_ui=sixteenth / 16,
+                    dcd_ui=dcd_ui,
+                    jitter_ui=jitter,
+                )
+            )
+        )
+        # At most two frames are lost before lock starts, then K_lock = 3 more
+        assert len(outs) >= 3, f"no lock from phase {sixteenth}/16"
+        assert all(o.preamble_ok and o.bmc_ok and o.parity_ok for o in outs)
+        assert cdr.jog_count <= 1
+
+
+def test_cdr_wrong_phase_detector_ignores_valid_data_and_loss_of_signal() -> None:
+    for payload in ("random", "zeros", "ones"):
+        uis = _short_stream(payload)
+        for ppm in (-1100.0, 0.0, 1100.0):
+            cdr = Or25QuadCdr(n_viol=8)
+            cdr.process_stream(
+                synthesize_quad_oversampled_stream(uis, ppm_offset=ppm, initial_phase_ui=0.1)
+            )
+            assert cdr.jog_count == 0
+            # The light goes out: no edges, so nothing may move the sampling phase
+            phase = cdr.phase
+            for _ in range(500):
+                cdr.step_cycle((0, 0, 0, 0))
+            assert cdr.jog_count == 0
+            assert cdr.phase == phase
+
+
 def test_frame_lock_fsm_midframe_lock_false_candidate_flywheel_and_los() -> None:
     rng = random.Random(25)
     per_frame_uis: list[list[int]] = []
@@ -470,6 +539,8 @@ def test_cdr_framelock_and_pi_defensive_branches() -> None:
         Or25QuadCdr(n_cdr=0)
     with pytest.raises(ValueError):
         Or25QuadCdr(initial_phase=4)
+    with pytest.raises(ValueError):
+        Or25QuadCdr(n_viol=7)
     with pytest.raises(ValueError):
         Or25FrameLockFsm(k_lock=0)
     with pytest.raises(ValueError):

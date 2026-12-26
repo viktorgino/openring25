@@ -2,7 +2,7 @@
 # OpenRing25 Clocking, Digital CDR, and Timing Recovery Specification (`or25_cdr`)
 
 **Document ID:** `OR25-SPEC-CDR-001`  
-**Revision:** `1.3.0`  
+**Revision:** `1.4.0`  
 **Status:** Baseline Clean-Room Specification  
 
 ## 1. Scope and Compatibility
@@ -88,6 +88,11 @@ On every `clk_sys` cycle $c$, the CDR receives 4 quarter-UI samples $\{s_0, s_1,
      - If $\text{err\_acc}' \le -N_{\text{cdr}}$: command **early advance** (`step = 3` quarter-UIs $= 0.75\ \text{UI}$), reset `err_acc = 0`.
      - If $\text{err\_acc}' \ge +N_{\text{cdr}}$: command **late retard** (`step = 5` quarter-UIs $= 1.25\ \text{UI}$), reset `err_acc = 0`.
      - Else: command **nominal step** (`step = 4` quarter-UIs $= 1.00\ \text{UI}$), retain `err_acc = err_acc'`.
+4. **Wrong-Phase Detector (`viol_cnt`, `ORIGINAL`):**
+   - **Why it is needed:** pulse width distortion moves rising and falling edges apart. If $s_p$ lies between the two groups of edges, their votes cancel, or $p$ steps back and forth between two wrong positions. At $0\ \text{ppm}$ the filter above never leaves such a state. The edge slots alone cannot always tell it from a correct one, but the recovered data can: valid data has 3-UI runs only in preambles, at most two per frame, while a wrong phase stretches runs all the time.
+   - A recovered UI is a **violation** if it is at least the third equal UI in a row and one of the last 4 `clk_sys` cycles, including the current one, had an edge. The second condition ignores loss of signal.
+   - `viol_cnt` counts violations. It clears after 64 recovered UIs in a row without one, so preambles never add up.
+   - When `viol_cnt` reaches $N_{\text{viol}} = 16$ (programmable, 8 to 31), it clears, `err_acc` clears, and the CDR makes **two late steps** (`step = 5`), in the next two cycles that are not held by `hold_after_skip`. This moves $s_p$ by half a UI, to the other side of the edges.
 
 ### 3.2 Exact Elastic UI Output & Wraparound Table (`0`, `1`, or `2` UIs per `clk_sys`)
 
@@ -109,9 +114,9 @@ Because an active frequency offset (up to $\pm 1000\ \text{ppm}$ plus the local 
 
 ### 3.3 Jitter and Frequency-Offset Tolerance Verification
 
-> **Known problem:** The tolerance stated below is not met. In simulation, the reference model makes about 1% UI errors at 0.50 UI peak-to-peak jitter with $\pm 0.25$ UI distortion. It can also fail with a compliant receiver output (SP4, `SOURCED` `OPHY25` Table 2-4, p. 22). With $+0.316$ UI average distortion and pulses of up to 1.40 UI, it stays on a wrong sampling phase and never locks if sampling starts near an edge (initial phase about 0.4 to 0.55 UI) and there is no frequency offset. The same happens at $-0.15$ UI. With an offset of $+1000$ or $-1000$ ppm the phase moves on, and all frames were decoded in every run.
-
-- **Static Sampling Granularity:** $0.25\ \text{UI}$. Ideal eye-center strobe lies within $\pm 0.125\ \text{UI}$ of true midpoint, tolerating up to $0.50\ \text{UI}_{\text{pp}}$ total jitter plus $\pm 0.25\ \text{UI}$ deterministic DCD without bit error.
+- **Static Sampling Granularity:** $0.25\ \text{UI}$. The ideal eye-center strobe lies within $\pm 0.125\ \text{UI}$ of the true midpoint.
+- **Jitter and distortion tolerance (simulated, `DERIVED`):** the reference model locks and decodes every frame after lock at the receiver output limits (SP4, `SOURCED` `OPHY25` Table 2-4, p. 22). This was checked at average distortions of $0$, $+0.316$ and $-0.15\ \text{UI}$, with and without the edge jitter that the pulse limits still allow ($0.084$ and $0.107\ \text{UI}_{\text{pp}}$), at 32 starting phases and at offsets from $-1100$ to $+1100\ \text{ppm}$. The wrong-phase detector acted at most once per run, within the first 150 UIs.
+- **Beyond those limits:** $0.50\ \text{UI}_{\text{pp}}$ jitter together with $\pm 0.25\ \text{UI}$ distortion is **not** tolerated. In simulation about half of the frames are lost at $0\ \text{ppm}$, and all of them at $+300\ \text{ppm}$.
 - **Frequency-Offset Tracking Capacity:** In BMC data, transitions occur at every bit boundary ($0.50$ transitions/UI minimum, $0.75$ transitions/UI average). With $N_{\text{cdr}} = 8$, the maximum trackable frequency offset is:
   $$\Delta f_{\text{max}} = \frac{0.25\ \text{UI} \times 0.50\ \text{edges/UI}}{N_{\text{cdr}}} = \frac{0.125}{8} = 15,625\ \text{ppm}$$
   This is about **14 times** the worst-case offset of $\pm 1100\ \text{ppm}$ ($\pm 1000\ \text{ppm}$ ring tolerance, `SOURCED` `OPHY25` p. 10, plus $\pm 100\ \text{ppm}$ local reference error) while filtering high-frequency random jitter via the $N_{\text{cdr}} = 8$ random-walk filter.

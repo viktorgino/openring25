@@ -90,20 +90,30 @@ def synthesize_quad_oversampled_stream(
     return out
 
 
+# Wrong-phase detector (specs/clocking_cdr.md section 3.1, item 4)
+_VIOL_RUN_UIS = 3
+_VIOL_EDGE_WINDOW_CYCLES = 4
+_VIOL_CLEAR_UIS = 64
+_JOG_LATE_STEPS = 2
+
+
 class Or25QuadCdr:
     """4x-per-UI digital oversampling Clock and Data Recovery engine."""
 
-    def __init__(self, n_cdr: int = 8, initial_phase: int = 2) -> None:
-        if n_cdr < 1 or not (0 <= initial_phase <= 3):
+    def __init__(self, n_cdr: int = 8, initial_phase: int = 2, n_viol: int = 16) -> None:
+        if n_cdr < 1 or not (0 <= initial_phase <= 3) or not (8 <= n_viol <= 31):
             raise ValueError("Invalid Or25QuadCdr parameters")
         self.n_cdr: int = n_cdr
+        self.n_viol: int = n_viol
         self._init_phase: int = initial_phase
         self.phase: int = initial_phase
         self.err_acc: int = 0
         self.hold_after_skip: bool = False
         self.early_step_count: int = 0
         self.late_step_count: int = 0
+        self.jog_count: int = 0
         self._prev_s3: int | None = None
+        self._clear_wrong_phase_detector()
 
     def reset(self) -> None:
         """Reset phase pointer, integrating filter, and counters."""
@@ -112,7 +122,38 @@ class Or25QuadCdr:
         self.hold_after_skip = False
         self.early_step_count = 0
         self.late_step_count = 0
+        self.jog_count = 0
         self._prev_s3 = None
+        self._clear_wrong_phase_detector()
+
+    def _clear_wrong_phase_detector(self) -> None:
+        self.viol_cnt: int = 0
+        self._clean_uis: int = 0
+        self._last_ui: int | None = None
+        self._run_uis: int = 0
+        self._cycles_since_edge: int = _VIOL_EDGE_WINDOW_CYCLES
+        self._jog_steps_left: int = 0
+
+    def _check_recovered_ui(self, ui: int) -> None:
+        """Count over-long runs and request a half-UI jog when they keep coming."""
+        self._run_uis = min(self._run_uis + 1, _VIOL_RUN_UIS) if ui == self._last_ui else 1
+        self._last_ui = ui
+        if (
+            self._run_uis < _VIOL_RUN_UIS
+            or self._cycles_since_edge >= _VIOL_EDGE_WINDOW_CYCLES
+        ):
+            self._clean_uis += 1
+            if self._clean_uis >= _VIOL_CLEAR_UIS:
+                self._clean_uis = 0
+                self.viol_cnt = 0
+            return
+        self._clean_uis = 0
+        self.viol_cnt += 1
+        if self.viol_cnt >= self.n_viol:
+            self.viol_cnt = 0
+            self.err_acc = 0
+            self._jog_steps_left = _JOG_LATE_STEPS
+            self.jog_count += 1
 
     def step_cycle(self, rx_q: tuple[int, int, int, int]) -> list[int]:
         """Process one clk_sys 4-sample vector and emit 0, 1, or 2 recovered UIs."""
@@ -130,6 +171,9 @@ class Or25QuadCdr:
         if self.hold_after_skip:
             step = 4
             self.hold_after_skip = False
+        elif self._jog_steps_left:
+            step = 5
+            self._jog_steps_left -= 1
         else:
             acc_next = self.err_acc + vote
             if acc_next <= -self.n_cdr:
@@ -165,6 +209,11 @@ class Or25QuadCdr:
                 emitted = []
 
         self._prev_s3 = s3
+        self._cycles_since_edge = (
+            0 if any(edges) else min(self._cycles_since_edge + 1, _VIOL_EDGE_WINDOW_CYCLES)
+        )
+        for ui in emitted:
+            self._check_recovered_ui(ui)
         return emitted
 
     def process_stream(
