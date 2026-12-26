@@ -2,7 +2,7 @@
 # OpenRing25 Clocking, Digital CDR, and Timing Recovery Specification (`or25_cdr`)
 
 **Document ID:** `OR25-SPEC-CDR-001`  
-**Revision:** `1.1.0`  
+**Revision:** `1.2.0`  
 **Status:** Baseline Clean-Room Specification  
 
 ## 1. Scope and Compatibility
@@ -158,6 +158,23 @@ stateDiagram-v2
 | `PREAMBLE_HUNT` | `0` | Evaluate `preamble_match` on every UI | On `preamble_match`: set `ui_cnt = 7`, `lock_cnt = 0`, `loss_cnt = 0`, enter `TENTATIVE_LOCK` |
 | `TENTATIVE_LOCK` | `0` | `ui_cnt = (ui_cnt + 1) mod 1024` | At `ui_cnt == 7`: if `!preamble_match` $\rightarrow$ `PREAMBLE_HUNT`; else if `lock_cnt + 1 == 3` ($K_{\text{lock}}$) $\rightarrow$ `LOCKED`; else `lock_cnt++` |
 | `LOCKED` | `1` | `ui_cnt = (ui_cnt + 1) mod 1024`; decode BMC on `ui_cnt in 8..1023` | At `ui_cnt == 7`: if `preamble_match` $\rightarrow$ `loss_cnt = 0`; else if `loss_cnt + 1 == 3` ($K_{\text{loss}}$) $\rightarrow$ `PREAMBLE_HUNT` (`frame_locked = 0`); else `loss_cnt++` (flywheel) |
+
+### 4.3 Loss-of-Lock Reporting
+
+Frame lock reports one result per completed frame while `LOCKED`, and exactly one result each time it leaves `LOCKED`. The second kind tells control block sync to discard its partial block. Without it, frames from before and after a gap would be joined into one 32-byte block, and that block can still pass its CRC check.
+
+**Source:** `ORIGINAL`
+
+| Exit from `LOCKED` | Reported on | New state |
+| :--- | :--- | :--- |
+| `pll_locked == 0` | The first UI with `pll_locked == 0` | `UNLOCKED` |
+| `signal_lost == 1` | The UI that reaches `los_timeout` | `UNLOCKED` |
+| $K_{\text{loss}}$ consecutive missed preambles | The `ui_cnt == 7` checkpoint of the last miss | `PREAMBLE_HUNT` |
+
+- The loss result has `frame_locked = 0` and the new state. It carries no frame and no preamble type, and its preamble, line code and parity flags are all `0`.
+- The frame in progress is discarded and gets no result of its own.
+- No result is given while `UNLOCKED`, `PREAMBLE_HUNT` or `TENTATIVE_LOCK`, so a long outage gives one loss result, not one per UI.
+- Consumers must pass the loss result on to control block sync, which then enters `BLOCK_UNLOCKED` (see `control_channel.md`).
 
 ---
 

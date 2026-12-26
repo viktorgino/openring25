@@ -8,7 +8,9 @@ import random
 import pytest
 
 from or25_ref import (
+    BlockSyncState,
     FrameControlStatus,
+    FrameLockOutput,
     FrameLockState,
     Or25BlockSyncFsm,
     Or25ControlBlock,
@@ -273,6 +275,151 @@ def test_frame_lock_fsm_midframe_lock_false_candidate_flywheel_and_los() -> None
 
     fsm.push_uis(per_frame_uis[0][:32], pll_locked=False)
     assert fsm.state == FrameLockState.UNLOCKED
+
+
+def _numbered_block_stream(num_blocks: int) -> tuple[list[Or25ControlBlock], list[list[int]]]:
+    """Build consecutive control blocks with distinct data, as one UI list per frame."""
+    blocks: list[Or25ControlBlock] = []
+    per_frame: list[list[int]] = []
+    prev_ui = 0
+    for n in range(num_blocks):
+        built = Or25ControlBlock(
+            target_addr=0x0101, source_addr=0x0100, msg_type=0x00, data=bytes([n + 1] * 17)
+        )
+        slices = built.to_control_slices()
+        blocks.append(Or25ControlBlock.unpack(b"".join(slices))[0])
+        for k, sl in enumerate(slices):
+            frame = Or25Frame(
+                preamble=PreambleType.BLOCK if k == 0 else PreambleType.FRAME,
+                boundary_descriptor=10,
+                sync_payload=bytes([n + 1] * 40),
+                async_payload=bytes([k] * 20),
+                control_slice=sl,
+            )
+            uis, prev_ui = frame.encode_uis(prev_ui=prev_ui)
+            per_frame.append(uis)
+    return blocks, per_frame
+
+
+def _push_outage(
+    fsm: Or25FrameLockFsm, cause: str, frames: list[list[int]]
+) -> list[FrameLockOutput]:
+    """Replace the given frames with an outage of the given cause."""
+    outs: list[FrameLockOutput] = []
+    for uis in frames:
+        if cause == "pll":
+            outs += fsm.push_uis(uis, pll_locked=False)
+        elif cause == "los":
+            outs += fsm.push_uis([0] * len(uis))
+        else:  # "preamble": every preamble is damaged, the rest of the frame is intact
+            outs += fsm.push_uis([uis[0], uis[1] ^ 1, *uis[2:]])
+    return outs
+
+
+LOSS_CAUSES = [
+    ("pll", FrameLockState.UNLOCKED),
+    ("los", FrameLockState.UNLOCKED),
+    ("preamble", FrameLockState.PREAMBLE_HUNT),
+]
+
+
+@pytest.mark.parametrize(("cause", "new_state"), LOSS_CAUSES)
+def test_each_loss_of_lock_is_reported_exactly_once(
+    cause: str, new_state: FrameLockState
+) -> None:
+    _, frames = _numbered_block_stream(1)
+    fsm = Or25FrameLockFsm(k_lock=3, k_loss=3, los_timeout=64)
+
+    # Nothing is reported before the first lock, even without a PLL or a signal
+    assert _push_outage(fsm, "pll", frames[:1]) == []
+    assert _push_outage(fsm, "los", frames[:1]) == []
+
+    locked = [o for uis in frames[:6] for o in fsm.push_uis(uis)]
+    assert fsm.frame_locked is True
+    assert locked and all(o.frame_locked for o in locked)
+
+    outs = _push_outage(fsm, cause, frames[6:12])
+    lost = [o for o in outs if not o.frame_locked]
+    assert lost == [
+        FrameLockOutput(
+            frame=None,
+            preamble_type=None,
+            preamble_ok=False,
+            bmc_ok=False,
+            parity_ok=False,
+            state=new_state,
+            frame_locked=False,
+        )
+    ]
+    assert outs[-1] == lost[0]
+    # Only the preamble cause has flywheel frames before the loss
+    assert len(outs) == (3 if cause == "preamble" else 1)
+
+
+@pytest.mark.parametrize("cause", [c for c, _ in LOSS_CAUSES])
+def test_loss_of_lock_is_reported_on_the_specified_ui(cause: str) -> None:
+    _, frames = _numbered_block_stream(1)
+    fsm = Or25FrameLockFsm(k_lock=3, k_loss=3, los_timeout=64)
+    for uis in frames[:6]:
+        fsm.push_uis(uis)
+    last_ui = frames[5][-1]
+    # The watchdog counts from the last edge, which may lie before the final UI
+    steady_before = 0 if frames[5][-2] != last_ui else 1
+    assert frames[5][-3] != frames[5][-2] or not steady_before
+    loss_ui = {"pll": 1, "los": 64 - steady_before, "preamble": 2 * 1024 + 8}[cause]
+    outage: list[int] = []
+    for uis in frames[6:9]:
+        outage += [last_ui] * len(uis) if cause == "los" else [uis[0], uis[1] ^ 1, *uis[2:]]
+
+    for n, ui in enumerate(outage, start=1):
+        out = fsm.push_ui(ui, pll_locked=cause != "pll")
+        if out is not None and not out.frame_locked:
+            assert n == loss_ui
+            return
+    pytest.fail("loss of lock was not reported")
+
+
+@pytest.mark.parametrize("cause", [c for c, _ in LOSS_CAUSES])
+@pytest.mark.parametrize(("cut_at", "outage_frames"), [(35, 9), (40, 12), (46, 8)])
+def test_frames_around_an_outage_are_never_joined_into_one_block(
+    cause: str, cut_at: int, outage_frames: int
+) -> None:
+    """Send six blocks, cut inside a block and restore the signal in a later one."""
+    blocks, frames = _numbered_block_stream(6)
+    flock = Or25FrameLockFsm()
+    bsync = Or25BlockSyncFsm()
+    emitted: list[tuple[Or25ControlBlock, bool, int]] = []
+
+    def feed(outs: list[FrameLockOutput]) -> None:
+        for out in outs:
+            res = bsync.step(
+                out.frame_locked,
+                out.preamble_type,
+                out.frame.control_slice if out.frame else b"\x00\x00",
+                frame_err=out.frame is None,
+            )
+            if res is not None:
+                emitted.append((*res, bsync.last_block_frame_err_mask))
+
+    for uis in frames[:cut_at]:
+        feed(flock.push_uis(uis))
+    assert bsync.block_locked is True
+
+    feed(_push_outage(flock, cause, frames[cut_at : cut_at + outage_frames]))
+    assert flock.frame_locked is False
+    assert bsync.block_locked is False
+    assert bsync.state == BlockSyncState.BLOCK_UNLOCKED
+
+    for uis in frames[cut_at + outage_frames :]:
+        feed(flock.push_uis(uis))
+    assert bsync.state != BlockSyncState.BLOCK_UNLOCKED
+
+    # A block without damaged frames must be one that was sent, never a splice
+    for block, crc_ok, err_mask in emitted:
+        if err_mask == 0:
+            assert crc_ok is True
+            assert block in blocks
+    assert blocks[1] in [b for b, _, _ in emitted]
 
 
 def test_digital_pi_loop_response_clamping_and_holdover() -> None:

@@ -229,13 +229,31 @@ class Or25FrameLockFsm:
         self._cur_preamble_type = ptype
         self._cur_preamble_ok = preamble_ok
 
+    def _loss_output(self) -> FrameLockOutput:
+        """Build the single result reported on leaving LOCKED."""
+        return FrameLockOutput(
+            frame=None,
+            preamble_type=None,
+            preamble_ok=False,
+            bmc_ok=False,
+            parity_ok=False,
+            state=self.state,
+            frame_locked=False,
+        )
+
     def push_ui(
         self, ui: int, *, pll_locked: bool = True
     ) -> FrameLockOutput | None:
-        """Push one recovered UI; emit FrameLockOutput upon completing a LOCKED frame."""
+        """Push one recovered UI.
+
+        Emits one FrameLockOutput per completed LOCKED frame, and exactly one with
+        frame_locked=False on leaving LOCKED. Pass that one on to block sync so it drops
+        its partial block.
+        """
+        was_locked = self.frame_locked
         if not pll_locked:
             self.reset()
-            return None
+            return self._loss_output() if was_locked else None
 
         if self._last_ui is not None:
             if ui != self._last_ui:
@@ -254,7 +272,7 @@ class Or25FrameLockFsm:
                     self._cur_frame_uis.clear()
                     self._last_ui = ui
                     self._hist.append(ui)
-                    return None
+                    return self._loss_output() if was_locked else None
 
         self._last_ui = ui
         self._hist.append(ui)
@@ -310,10 +328,10 @@ class Or25FrameLockFsm:
                     self.loss_cnt = 0
                     self.lock_cnt = 0
                     self._cur_frame_uis.clear()
-                else:
-                    self._start_locked_frame_capture(
-                        hist_list[0], hist_list[1:], None, False
-                    )
+                    return self._loss_output()
+                self._start_locked_frame_capture(
+                    hist_list[0], hist_list[1:], None, False
+                )
             return None
 
         if self.ui_cnt >= 8:
