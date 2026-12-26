@@ -1,0 +1,21 @@
+OpenRing25 Multi-License Summary
+================================
+
+Each directory in this repository is licensed under its designated open-source
+license. Full license texts are provided in the LICENSES/ directory.
+
+- Hardware (/hw):
+  CERN Open Hardware Licence Version 2 - Strongly Reciprocal
+  SPDX-License-Identifier: CERN-OHL-S-2.0
+  See LICENSES/CERN-OHL-S-2.0.txt
+
+- Gateware, Register Definitions, and Simulation (/rtl, /rdl, /sim):
+  Apache License, Version 2.0
+  SPDX-License-Identifier: Apache-2.0
+  See LICENSES/Apache-2.0.txt
+
+- Software, Reference Model, and Tooling Scripts (/sw, /ref_model, /scripts):
+  MIT License
+  SPDX-License-Identifier: MIT
+  See LICENSES/MIT.txt
+  (Any Linux kernel module files added under /sw are licensed under GPL-2.0-only.)

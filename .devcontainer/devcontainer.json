@@ -1,0 +1,18 @@
+{
+  "name": "OpenRing25",
+  "build": {
+    "dockerfile": "Dockerfile",
+    "context": ".."
+  },
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "ms-vscode.cpptools",
+        "ms-python.python",
+        "mshr-h.veriloghdl",
+        "redhat.vscode-yaml"
+      ]
+    }
+  },
+  "postCreateCommand": "bash -c 'echo \"=== OpenRing25 Toolchain Versions ===\"; yosys -V; nextpnr-ice40 --version; verilator --version; sby --version; peakrdl --version; kicad-cli --version; cmake --version | head -n 1; g++ --version | head -n 1; clang++ --version | head -n 1; pytest --version; python3 -c \"import cocotb; print(\\\"cocotb\\\", cocotb.__version__)\"'"
+}

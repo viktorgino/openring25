@@ -1,0 +1,59 @@
+# SPDX-License-Identifier: MIT
+FROM ubuntu:24.04
+
+ARG DEBIAN_FRONTEND=noninteractive
+ARG OSS_CAD_SUITE_DATE=20250301
+ARG TARGETARCH
+
+# Base build, C++20, Python, and KiCad toolchain
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    git \
+    curl \
+    ca-certificates \
+    xz-utils \
+    build-essential \
+    cmake \
+    ninja-build \
+    g++ \
+    clang \
+    python3 \
+    python3-pip \
+    python3-venv \
+    pkg-config \
+    software-properties-common \
+    && add-apt-repository -y ppa:kicad/kicad-8.0-releases \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends kicad \
+    && rm -rf /var/lib/apt/lists/*
+
+# Pinned OSS CAD Suite: yosys, nextpnr-ice40, icestorm, verilator, sby, yices2, z3, iverilog
+RUN set -eux; \
+    ARCH="${TARGETARCH:-$(dpkg --print-architecture)}"; \
+    case "${ARCH}" in \
+        amd64|x86_64) OSS_ARCH="linux-x64" ;; \
+        arm64|aarch64) OSS_ARCH="linux-arm64" ;; \
+        *) echo "Unsupported architecture: ${ARCH}" >&2; exit 1 ;; \
+    esac; \
+    DATE_HYPHEN="$(echo "${OSS_CAD_SUITE_DATE}" | sed -E 's/([0-9]{4})([0-9]{2})([0-9]{2})/\1-\2-\3/')"; \
+    TARBALL="oss-cad-suite-${OSS_ARCH}-${OSS_CAD_SUITE_DATE}.tgz"; \
+    URL="https://github.com/YosysHQ/oss-cad-suite-build/releases/download/${DATE_HYPHEN}/${TARBALL}"; \
+    curl -fL "${URL}" -o "/tmp/${TARBALL}"; \
+    tar -xzf "/tmp/${TARBALL}" -C /opt; \
+    rm -f "/tmp/${TARBALL}"
+
+# Dedicated Python virtual environment for verification, register generation, and EDA scripting
+RUN python3 -m venv /opt/or25-venv \
+    && /opt/or25-venv/bin/pip install --no-cache-dir --upgrade pip \
+    && /opt/or25-venv/bin/pip install --no-cache-dir \
+        pytest \
+        pytest-cov \
+        cocotb \
+        peakrdl \
+        peakrdl-regblock \
+        peakrdl-cheader \
+        pyyaml \
+        skidl
+
+ENV PATH="/opt/or25-venv/bin:/opt/oss-cad-suite/bin:${PATH}"
+
+WORKDIR /workspaces/openring25

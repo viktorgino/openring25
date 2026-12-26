@@ -1,0 +1,59 @@
+# OpenRing25
+
+An open-source, clean-room FPGA transceiver compatible with the MOST25 physical and link layers — spanning Hardware (`hw/`), Gateware/HDL (`rtl/`, `rdl/`), Verification (`sim/`, `ref_model/`), and C++20 Host Drivers (`sw/`).
+
+> **Trademark & Clean-Room Notice:** "MOST" is a registered trademark of the MOST Cooperation. OpenRing25 is an independent, clean-room implementation built solely from publicly released specifications, off-the-shelf component datasheets, and open-source standards. No NDA-protected, leaked, or proprietary commercial INIC materials are used. See [plans/ORCHESTRATOR.md](plans/ORCHESTRATOR.md) and [AGENTS.md](AGENTS.md) for the full clean-room policy.
+
+## Repository Layout
+
+```text
+openring25/
+├── plans/ORCHESTRATOR.md    # Master orchestration plan & roadmap
+├── specs/                   # Clean-room distilled Markdown/YAML specs
+├── ref_model/               # Golden Python reference model & pytest suite
+├── rdl/                     # SystemRDL register map (single source of truth)
+├── hw/                      # Hardware schematics (atopile/SKiDL) & KiCad PCB
+├── rtl/                     # Synthesizable SystemVerilog/Verilog (iCE40)
+├── sim/                     # Cocotb testbenches, Verilator harnesses, SymbiYosys
+├── sw/                      # C++20 core driver (libopenring25), shims, CLI tools
+├── scripts/                 # Repository hygiene & automation scripts
+├── LICENSES/                # Full license texts
+└── .github/workflows/       # Deterministic CI/CD gates
+```
+
+## Licensing
+
+OpenRing25 uses directory-scoped SPDX licensing (see [LICENSE](LICENSE) and `LICENSES/`):
+
+| Scope | License | SPDX Identifier |
+| :--- | :--- | :--- |
+| Hardware (`/hw`) | CERN Open Hardware Licence v2 - Strongly Reciprocal | `CERN-OHL-S-2.0` |
+| Gateware, RDL & Simulation (`/rtl`, `/rdl`, `/sim`) | Apache License 2.0 | `Apache-2.0` |
+| Software, Reference Model & Scripts (`/sw`, `/ref_model`, `/scripts`) | MIT License (`GPL-2.0-only` for Linux kernel modules under `/sw`) | `MIT` / `GPL-2.0-only` |
+
+Run the SPDX header check locally:
+
+```bash
+python3 scripts/check_spdx.py
+```
+
+## Development Environment
+
+Open this repository in a VS Code Dev Container (`.devcontainer/devcontainer.json`) for a reproducible toolchain including:
+
+- **FPGA / HDL:** `yosys`, `nextpnr-ice40`, `icestorm`, `verilator`, `sby` (SymbiYosys), `yices2`, `z3`, `iverilog` (via pinned `oss-cad-suite`)
+- **Python / Verification:** `pytest`, `pytest-cov`, `cocotb`, `peakrdl`, `peakrdl-regblock`, `peakrdl-cheader`, `pyyaml`, `skidl`
+- **Hardware:** `kicad` / `kicad-cli`
+- **C++20 Driver:** `cmake`, `ninja`, `g++`, `clang++`
+
+## CI Gates
+
+Every pull request and push to `main` runs the automated verification gates defined in [.github/workflows/ci.yml](.github/workflows/ci.yml):
+
+1. SPDX license header hygiene (`scripts/check_spdx.py`)
+2. Python golden model (`pytest` with >= 95% coverage)
+3. PeakRDL register map sync (`regblock` + `c-header`)
+4. RTL lint (`verilator --lint-only -Wall -Werror`), Cocotb simulation, and SymbiYosys formal proofs
+5. iCE40UP5K synthesis & timing closure (`yosys` + `nextpnr-ice40` at >= 49.152 MHz)
+6. KiCad schematic ERC & PCB DRC (`kicad-cli`)
+7. C++20 driver build & CTest suite

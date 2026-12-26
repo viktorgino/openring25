@@ -1,0 +1,44 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+.venv/
+venv/
+*.egg-info/
+
+# C++ / CMake / HDL / Simulation
+build/
+sw/build/
+sim/build/
+obj_dir/
+sim_build/
+*.vcd
+*.fst
+*.lxt
+*.lxt2
+*.asc
+*.bin
+*.rpt
+*.json.tmp
+results.xml
+*.sby_out/
+
+# KiCad
+*-backups/
+*.kicad_prl
+*.lck
+fp-info-cache
+*.bak
+*.bck
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/*.log
+*.swp
+*~

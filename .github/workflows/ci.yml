@@ -1,0 +1,221 @@
+name: OpenRing25 CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+env:
+  OSS_CAD_SUITE_DATE: "20250301"
+  OSS_CAD_SUITE_TAG: "2025-03-01"
+
+jobs:
+  spdx-hygiene:
+    name: SPDX License Hygiene
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check SPDX license headers
+        run: python3 scripts/check_spdx.py
+
+  python-golden-model:
+    name: Python Golden Model
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Python test dependencies
+        run: |
+          python3 -m pip install --upgrade pip pytest pytest-cov pyyaml
+          if [ -f ref_model/pyproject.toml ]; then
+            python3 -m pip install -e ref_model
+          fi
+      - name: Run golden model tests with coverage gate
+        shell: bash
+        run: |
+          shopt -s nullglob
+          tests=(ref_model/tests/test_*.py)
+          if [ ${#tests[@]} -eq 0 ]; then
+            echo "Phase 0: No ref_model tests found yet — skipping gate."
+            exit 0
+          fi
+          pytest ref_model/tests --cov=or25_ref --cov-fail-under=95
+
+  peakrdl-sync:
+    name: PeakRDL Register Map Sync
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install PeakRDL toolchain
+        run: python3 -m pip install --upgrade pip peakrdl peakrdl-regblock peakrdl-cheader
+      - name: Verify generated RTL and C headers match RDL
+        shell: bash
+        run: |
+          if [ ! -f rdl/or25_regs.rdl ]; then
+            echo "Phase 0: rdl/or25_regs.rdl not present yet — skipping gate."
+            exit 0
+          fi
+          mkdir -p rtl/host/generated sw/include/openring25
+          peakrdl regblock rdl/or25_regs.rdl -o rtl/host/generated/
+          peakrdl c-header rdl/or25_regs.rdl -o sw/include/openring25/regs.h
+          git diff --exit-code -- rtl/host/generated/ sw/include/openring25/regs.h
+
+  rtl-lint-sim-formal:
+    name: RTL Lint, Sim & Formal
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check for RTL/sim sources
+        id: detect
+        shell: bash
+        run: |
+          shopt -s globstar nullglob
+          sv_files=(rtl/**/*.sv)
+          cocotb_tests=(sim/cocotb/test_*.py)
+          has_rtl=false
+          has_cocotb=false
+          has_formal=false
+          [ ${#sv_files[@]} -gt 0 ] && has_rtl=true
+          [ ${#cocotb_tests[@]} -gt 0 ] && has_cocotb=true
+          [ -f sim/formal/fifo_proof.sby ] && has_formal=true
+          echo "has_rtl=${has_rtl}" >> "$GITHUB_OUTPUT"
+          echo "has_cocotb=${has_cocotb}" >> "$GITHUB_OUTPUT"
+          echo "has_formal=${has_formal}" >> "$GITHUB_OUTPUT"
+      - name: Skip when no RTL/sim sources exist yet
+        if: steps.detect.outputs.has_rtl == 'false' && steps.detect.outputs.has_cocotb == 'false' && steps.detect.outputs.has_formal == 'false'
+        run: |
+          echo "Phase 0: No RTL, Cocotb, or SymbiYosys files found yet — skipping gate."
+      - name: Cache OSS CAD Suite
+        if: steps.detect.outputs.has_rtl == 'true' || steps.detect.outputs.has_cocotb == 'true' || steps.detect.outputs.has_formal == 'true'
+        id: cache-oss-cad
+        uses: actions/cache@v4
+        with:
+          path: /opt/oss-cad-suite
+          key: oss-cad-suite-linux-x64-${{ env.OSS_CAD_SUITE_DATE }}
+      - name: Download OSS CAD Suite
+        if: (steps.detect.outputs.has_rtl == 'true' || steps.detect.outputs.has_cocotb == 'true' || steps.detect.outputs.has_formal == 'true') && steps.cache-oss-cad.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          sudo mkdir -p /opt
+          curl -fL "https://github.com/YosysHQ/oss-cad-suite-build/releases/download/${OSS_CAD_SUITE_TAG}/oss-cad-suite-linux-x64-${OSS_CAD_SUITE_DATE}.tgz" -o /tmp/oss-cad-suite.tgz
+          sudo tar -xzf /tmp/oss-cad-suite.tgz -C /opt
+          rm -f /tmp/oss-cad-suite.tgz
+      - name: Run Verilator lint
+        if: steps.detect.outputs.has_rtl == 'true'
+        shell: bash
+        run: |
+          export PATH="/opt/oss-cad-suite/bin:${PATH}"
+          shopt -s globstar nullglob
+          sv_files=(rtl/**/*.sv)
+          verilator --lint-only -Wall -Werror "${sv_files[@]}"
+      - name: Run Cocotb simulation tests
+        if: steps.detect.outputs.has_cocotb == 'true'
+        shell: bash
+        run: |
+          export PATH="/opt/oss-cad-suite/bin:${PATH}"
+          python3 -m pip install --upgrade pip pytest cocotb
+          pytest sim/cocotb/
+      - name: Run SymbiYosys formal proof
+        if: steps.detect.outputs.has_formal == 'true'
+        shell: bash
+        run: |
+          export PATH="/opt/oss-cad-suite/bin:${PATH}"
+          sby -f sim/formal/fifo_proof.sby
+
+  fpga-synth-timing:
+    name: iCE40 Synthesis & Timing
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check for RTL and PCF
+        id: detect
+        shell: bash
+        run: |
+          shopt -s globstar nullglob
+          sv_files=(rtl/**/*.sv)
+          if [ ${#sv_files[@]} -gt 0 ] && [ -f hw/pins.pcf ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Skip when RTL or hw/pins.pcf not present yet
+        if: steps.detect.outputs.ready == 'false'
+        run: |
+          echo "Phase 0: RTL sources or hw/pins.pcf not present yet — skipping gate."
+      - name: Cache OSS CAD Suite
+        if: steps.detect.outputs.ready == 'true'
+        id: cache-oss-cad
+        uses: actions/cache@v4
+        with:
+          path: /opt/oss-cad-suite
+          key: oss-cad-suite-linux-x64-${{ env.OSS_CAD_SUITE_DATE }}
+      - name: Download OSS CAD Suite
+        if: steps.detect.outputs.ready == 'true' && steps.cache-oss-cad.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          sudo mkdir -p /opt
+          curl -fL "https://github.com/YosysHQ/oss-cad-suite-build/releases/download/${OSS_CAD_SUITE_TAG}/oss-cad-suite-linux-x64-${OSS_CAD_SUITE_DATE}.tgz" -o /tmp/oss-cad-suite.tgz
+          sudo tar -xzf /tmp/oss-cad-suite.tgz -C /opt
+          rm -f /tmp/oss-cad-suite.tgz
+      - name: Synthesize and close timing at 49.152 MHz
+        if: steps.detect.outputs.ready == 'true'
+        shell: bash
+        run: |
+          export PATH="/opt/oss-cad-suite/bin:${PATH}"
+          shopt -s globstar nullglob
+          sv_files=(rtl/**/*.sv)
+          mkdir -p build
+          yosys -p "synth_ice40 -top or25_top -json build/or25.json" "${sv_files[@]}"
+          nextpnr-ice40 --up5k --package sg48 --json build/or25.json --pcf hw/pins.pcf --asc build/or25.asc --freq 49.152
+
+  hw-erc-drc:
+    name: KiCad ERC & DRC
+    runs-on: ubuntu-24.04
+    container:
+      image: kicad/kicad:8.0
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run KiCad ERC and DRC when schematics/PCBs exist
+        shell: bash
+        run: |
+          ran=false
+          if [ -f hw/kicad/openring25.kicad_sch ]; then
+            kicad-cli sch erc --severity-error --exit-code-violations hw/kicad/openring25.kicad_sch
+            ran=true
+          fi
+          if [ -f hw/kicad/openring25.kicad_pcb ]; then
+            kicad-cli pcb drc --severity-error --exit-code-violations hw/kicad/openring25.kicad_pcb
+            ran=true
+          fi
+          if [ "${ran}" = "false" ]; then
+            echo "Phase 0: No KiCad schematic or PCB files found yet — skipping gate."
+          fi
+
+  cpp20-driver:
+    name: C++20 Driver Build & CTest
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure, build, and test C++20 driver
+        shell: bash
+        run: |
+          if [ ! -f sw/CMakeLists.txt ]; then
+            echo "Phase 0: sw/CMakeLists.txt not present yet — skipping gate."
+            exit 0
+          fi
+          cmake -B sw/build -S sw -DCMAKE_CXX_STANDARD=20
+          cmake --build sw/build
+          ctest --test-dir sw/build --output-on-failure
