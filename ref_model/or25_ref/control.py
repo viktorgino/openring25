@@ -1,18 +1,44 @@
 # SPDX-License-Identifier: MIT
-"""32-byte Control Block, CRC-16/CCITT-FALSE, in-flight status, and Block Sync FSM."""
+"""MOST25-layout 32-byte control block, addressing, acknowledgement and block sync.
+
+The field layout, message types and address map follow published sources. The CRC
+algorithm, acknowledgement bits and byte order are assumptions, so they are kept in
+ControlWireProfile or marked as such. See specs/control_channel.md and specs/SOURCES.md.
+"""
 
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass, field
-from enum import IntEnum
+from dataclasses import dataclass, field, replace
+from enum import Enum, IntEnum, IntFlag
 
 from .bmc import PreambleType
 
-BROADCAST_ADDR: int = 0xFFFF
 CONTROL_BLOCK_BYTES: int = 32
-CONTROL_PAYLOAD_BYTES: int = 22
 CONTROL_BLOCK_FRAMES: int = 16
+CONTROL_ARBITRATION_BYTES: int = 4
+CONTROL_DATA_BYTES: int = 17
+CONTROL_RESERVED_BYTES: int = 2
+
+# Byte ranges inside the block, end-exclusive.
+ARBITRATION_SLICE: slice = slice(0, 4)
+TARGET_ADDR_SLICE: slice = slice(4, 6)
+SOURCE_ADDR_SLICE: slice = slice(6, 8)
+MSG_TYPE_OFFSET: int = 8
+DATA_SLICE: slice = slice(9, 26)
+CRC_SLICE: slice = slice(26, 28)
+ACK_SLICE: slice = slice(28, 30)
+RESERVED_SLICE: slice = slice(30, 32)
+
+# Frames that carry everything up to and including the CRC (block bytes 0..27).
+CRC_PROTECTED_FRAME_MASK: int = 0x3FFF
+
+BLOCKING_BROADCAST_ADDR: int = 0x03C8
+UNBLOCKING_BROADCAST_ADDR: int = 0x03FF
+DYNAMIC_LOGICAL_ADDR_BASE: int = 0x0100
+NODE_POSITION_ADDR_BASE: int = 0x0400
+UNINITIALIZED_ADDR: int = 0xFFFF
+MAX_NODES: int = 64
 
 
 class Or25ControlError(ValueError):
@@ -20,32 +46,365 @@ class Or25ControlError(ValueError):
 
 
 class Or25CrcError(Or25ControlError):
-    """Raised when verify_crc=True and Control Block CRC-16 check fails."""
+    """Raised when verify_crc=True and the control block CRC check fails."""
 
 
 class ControlMsgType(IntEnum):
-    """4-bit control message category carried in msg_type_flags[7:4]."""
+    """Published control message types (block byte 8)."""
 
-    IDLE = 0x0
-    CMD_SET = 0x1
-    CMD_GET = 0x2
-    STATUS_REPORT = 0x3
-    EVENT_NOTIFY = 0x4
-    FRAG_START = 0x5
-    FRAG_CONT = 0x6
-    FRAG_END = 0x7
-    RING_ADMIN = 0x8
+    NORMAL = 0x00
+    REMOTE_READ = 0x01
+    REMOTE_WRITE = 0x02
+    RESOURCE_ALLOCATE = 0x03
+    RESOURCE_DEALLOCATE = 0x04
+    REMOTE_GET_SOURCE = 0x05
 
 
-class ControlResultCode(IntEnum):
-    """4-bit recipient result code carried in tx_rx_status byte 31[7:4]."""
+class AddressClass(Enum):
+    """Published use of each 16-bit address range."""
 
-    NO_TARGET = 0x0
-    OK_ACK = 0x1
-    ERR_CRC = 0x2
-    ERR_BUSY = 0x3
-    ERR_REJECT = 0x4
-    BCAST_PARTIAL = 0xF
+    INTERNAL = "internal"
+    STATIC = "static"
+    DYNAMIC_LOGICAL = "dynamic_logical"
+    LOGICAL = "logical"
+    GROUP = "group"
+    BLOCKING_BROADCAST = "blocking_broadcast"
+    UNBLOCKING_BROADCAST = "unblocking_broadcast"
+    NODE_POSITION = "node_position"
+    DEBUG = "debug"
+    INITIAL = "initial"
+    RESERVED = "reserved"
+    UNINITIALIZED = "uninitialized"
+
+
+ADDRESS_MAP: tuple[tuple[int, int, AddressClass], ...] = (
+    (0x0000, 0x000F, AddressClass.INTERNAL),
+    (0x0010, 0x00FF, AddressClass.STATIC),
+    (0x0100, 0x013F, AddressClass.DYNAMIC_LOGICAL),
+    (0x0140, 0x02FF, AddressClass.LOGICAL),
+    (0x0300, 0x03C7, AddressClass.GROUP),
+    (0x03C8, 0x03C8, AddressClass.BLOCKING_BROADCAST),
+    (0x03C9, 0x03FE, AddressClass.GROUP),
+    (0x03FF, 0x03FF, AddressClass.UNBLOCKING_BROADCAST),
+    (0x0400, 0x043F, AddressClass.NODE_POSITION),
+    (0x0440, 0x04FF, AddressClass.RESERVED),
+    (0x0500, 0x0FEF, AddressClass.LOGICAL),
+    (0x0FF0, 0x0FF0, AddressClass.DEBUG),
+    (0x0FF1, 0x0FFD, AddressClass.RESERVED),
+    (0x0FFE, 0x0FFF, AddressClass.INITIAL),
+    (0x1000, 0xFFFE, AddressClass.RESERVED),
+    (0xFFFF, 0xFFFF, AddressClass.UNINITIALIZED),
+)
+
+
+def _check_uint(val: int, max_val: int, label: str) -> None:
+    if isinstance(val, bool) or not (0 <= val <= max_val):
+        raise Or25ControlError(f"{label} must be in [0, 0x{max_val:X}], got {val!r}")
+
+
+def classify_address(addr: int) -> AddressClass:
+    """Return the published use of a 16-bit address."""
+    _check_uint(addr, 0xFFFF, "address")
+    return next(cls for low, high, cls in ADDRESS_MAP if low <= addr <= high)
+
+
+@dataclass(frozen=True)
+class NodeAddresses:
+    """Addresses that one node listens to, besides the two broadcast addresses."""
+
+    logical: int = UNINITIALIZED_ADDR
+    group: int | None = None
+    position: int | None = None
+
+    def __post_init__(self) -> None:
+        if classify_address(self.logical) not in (
+            AddressClass.STATIC,
+            AddressClass.DYNAMIC_LOGICAL,
+            AddressClass.LOGICAL,
+            AddressClass.UNINITIALIZED,
+        ):
+            raise Or25ControlError(f"Not a logical address: 0x{self.logical:04X}")
+        if (
+            self.group is not None
+            and classify_address(self.group) is not AddressClass.GROUP
+        ):
+            raise Or25ControlError(f"Not a group address: 0x{self.group:04X}")
+        if self.position is not None:
+            _check_uint(self.position, MAX_NODES - 1, "node position")
+
+    @property
+    def position_addr(self) -> int | None:
+        """Node position address (0x0400 + position), or None before it is known."""
+        return None if self.position is None else NODE_POSITION_ADDR_BASE + self.position
+
+    def is_own_address(self, addr: int) -> bool:
+        """True if addr is this node's initialized logical or node position address."""
+        return addr != UNINITIALIZED_ADDR and addr in (self.logical, self.position_addr)
+
+    def accepts(self, target_addr: int) -> bool:
+        """True if this node is a receiver of a message sent to target_addr."""
+        _check_uint(target_addr, 0xFFFF, "target_addr")
+        return (
+            target_addr in (BLOCKING_BROADCAST_ADDR, UNBLOCKING_BROADCAST_ADDR)
+            or target_addr == self.group
+            or self.is_own_address(target_addr)
+        )
+
+
+@dataclass(frozen=True)
+class Crc16Params:
+    """Parameters of a 16-bit CRC."""
+
+    poly: int = 0x1021
+    init: int = 0xFFFF
+    refin: bool = False
+    refout: bool = False
+    xorout: int = 0x0000
+
+    def __post_init__(self) -> None:
+        for label in ("poly", "init", "xorout"):
+            _check_uint(getattr(self, label), 0xFFFF, f"CRC {label}")
+
+    def compute(self, data: bytes | bytearray) -> int:
+        """Compute the CRC over data."""
+        crc = self.init
+        for byte_val in data:
+            if self.refin:
+                byte_val = int(f"{byte_val:08b}"[::-1], 2)
+            crc ^= byte_val << 8
+            for _ in range(8):
+                crc = ((crc << 1) ^ (self.poly if crc & 0x8000 else 0)) & 0xFFFF
+        if self.refout:
+            crc = int(f"{crc:016b}"[::-1], 2)
+        return crc ^ self.xorout
+
+
+CRC16_CCITT_FALSE: Crc16Params = Crc16Params()
+
+
+def crc16_ccitt_false(data: bytes | bytearray) -> int:
+    """Compute CRC-16/CCITT-FALSE (poly=0x1021, init=0xFFFF, no reflection, xorout=0)."""
+    return CRC16_CCITT_FALSE.compute(data)
+
+
+class AckState(IntFlag):
+    """Published receiver states. The values are not wire bits, see ControlWireProfile."""
+
+    NONE = 0
+    RECEIVED = 1
+    BUFFER_BLOCKED = 2
+    CRC_ERROR = 4
+
+
+class DeliveryResult(Enum):
+    """How a sender reads the returned acknowledgement."""
+
+    NO_RECEIVER = "no_receiver"
+    DELIVERED = "delivered"
+    FAILED = "failed"
+
+
+@dataclass(frozen=True)
+class ControlWireProfile:
+    """Wire details that no public source gives. All defaults are ASSUMED."""
+
+    crc: Crc16Params = CRC16_CCITT_FALSE
+    crc_first_byte: int = 0
+    crc_last_byte: int = 25
+    ack_received_mask: int = 0x0001
+    ack_buffer_blocked_mask: int = 0x0002
+    ack_crc_error_mask: int = 0x0004
+
+    def __post_init__(self) -> None:
+        if not (0 <= self.crc_first_byte <= self.crc_last_byte < CRC_SLICE.start):
+            raise Or25ControlError("CRC must cover a byte range inside block bytes 0..25")
+        used = 0
+        for _, mask in self._ack_masks():
+            _check_uint(mask, 0xFFFF, "acknowledgement mask")
+            if mask == 0 or mask & used:
+                raise Or25ControlError("Acknowledgement masks must be non-zero and disjoint")
+            used |= mask
+
+    def _ack_masks(self) -> tuple[tuple[AckState, int], ...]:
+        return (
+            (AckState.RECEIVED, self.ack_received_mask),
+            (AckState.BUFFER_BLOCKED, self.ack_buffer_blocked_mask),
+            (AckState.CRC_ERROR, self.ack_crc_error_mask),
+        )
+
+    def compute_crc(self, block: bytes | bytearray) -> int:
+        """Compute the CRC of a block, given at least its first 26 bytes."""
+        return self.crc.compute(block[self.crc_first_byte : self.crc_last_byte + 1])
+
+    def encode_ack(self, state: AckState) -> int:
+        """Convert receiver states to the 16-bit acknowledgement field."""
+        value = 0
+        for flag, mask in self._ack_masks():
+            if flag in state:
+                value |= mask
+        return value
+
+    def decode_ack(self, value: int) -> AckState:
+        """Convert the 16-bit acknowledgement field to receiver states."""
+        state = AckState.NONE
+        for flag, mask in self._ack_masks():
+            if value & mask == mask:
+                state |= flag
+        return state
+
+
+ASSUMED_WIRE_PROFILE: ControlWireProfile = ControlWireProfile()
+
+
+def delivery_result(state: AckState) -> DeliveryResult:
+    """Interpret the accumulated receiver states from the sender's side."""
+    if state & (AckState.BUFFER_BLOCKED | AckState.CRC_ERROR):
+        return DeliveryResult.FAILED
+    if AckState.RECEIVED in state:
+        return DeliveryResult.DELIVERED
+    return DeliveryResult.NO_RECEIVER
+
+
+@dataclass(frozen=True)
+class Or25ControlBlock:
+    """32-byte control block assembled across 16 consecutive frames."""
+
+    target_addr: int
+    source_addr: int
+    msg_type: int
+    data: bytes
+    arbitration: bytes = bytes(CONTROL_ARBITRATION_BYTES)
+    ack: int = 0
+    reserved: bytes = bytes(CONTROL_RESERVED_BYTES)
+    crc_override: int | None = None
+    profile: ControlWireProfile = field(default=ASSUMED_WIRE_PROFILE, repr=False)
+
+    def __post_init__(self) -> None:
+        _check_uint(self.target_addr, 0xFFFF, "target_addr")
+        _check_uint(self.source_addr, 0xFFFF, "source_addr")
+        _check_uint(self.msg_type, 0xFF, "msg_type")
+        _check_uint(self.ack, 0xFFFF, "ack")
+        if self.crc_override is not None:
+            _check_uint(self.crc_override, 0xFFFF, "crc_override")
+        for label, size in (
+            ("arbitration", CONTROL_ARBITRATION_BYTES),
+            ("data", CONTROL_DATA_BYTES),
+            ("reserved", CONTROL_RESERVED_BYTES),
+        ):
+            if len(getattr(self, label)) != size:
+                raise Or25ControlError(
+                    f"{label} must be {size} bytes, got {len(getattr(self, label))}"
+                )
+
+    def _bytes_before_crc(self) -> bytes:
+        return (
+            bytes(self.arbitration)
+            + self.target_addr.to_bytes(2, "big")
+            + self.source_addr.to_bytes(2, "big")
+            + bytes([self.msg_type])
+            + bytes(self.data)
+        )
+
+    @property
+    def computed_crc(self) -> int:
+        """CRC computed from the block content with the block's wire profile."""
+        return self.profile.compute_crc(self._bytes_before_crc())
+
+    @property
+    def crc(self) -> int:
+        """CRC on the wire (crc_override if set, else computed_crc)."""
+        return self.computed_crc if self.crc_override is None else self.crc_override
+
+    @property
+    def crc_valid(self) -> bool:
+        """True if the CRC on the wire matches the block content."""
+        return self.crc == self.computed_crc
+
+    @property
+    def ack_state(self) -> AckState:
+        """Receiver states decoded from the acknowledgement field."""
+        return self.profile.decode_ack(self.ack)
+
+    def pack(self) -> bytes:
+        """Serialize the block into 32 bytes."""
+        return (
+            self._bytes_before_crc()
+            + self.crc.to_bytes(2, "big")
+            + self.ack.to_bytes(2, "big")
+            + bytes(self.reserved)
+        )
+
+    @classmethod
+    def unpack(
+        cls,
+        raw_32: bytes,
+        *,
+        verify_crc: bool = True,
+        profile: ControlWireProfile = ASSUMED_WIRE_PROFILE,
+    ) -> tuple[Or25ControlBlock, bool]:
+        """Deserialize 32 bytes into (Or25ControlBlock, crc_ok)."""
+        if len(raw_32) != CONTROL_BLOCK_BYTES:
+            raise Or25ControlError(
+                f"Control block must be {CONTROL_BLOCK_BYTES} bytes, got {len(raw_32)}"
+            )
+        expected_crc = profile.compute_crc(raw_32)
+        rx_crc = int.from_bytes(raw_32[CRC_SLICE], "big")
+        crc_ok = rx_crc == expected_crc
+        if verify_crc and not crc_ok:
+            raise Or25CrcError(
+                f"Control block CRC mismatch: expected 0x{expected_crc:04X}, got 0x{rx_crc:04X}"
+            )
+        block = cls(
+            arbitration=bytes(raw_32[ARBITRATION_SLICE]),
+            target_addr=int.from_bytes(raw_32[TARGET_ADDR_SLICE], "big"),
+            source_addr=int.from_bytes(raw_32[SOURCE_ADDR_SLICE], "big"),
+            msg_type=raw_32[MSG_TYPE_OFFSET],
+            data=bytes(raw_32[DATA_SLICE]),
+            ack=int.from_bytes(raw_32[ACK_SLICE], "big"),
+            reserved=bytes(raw_32[RESERVED_SLICE]),
+            crc_override=None if crc_ok else rx_crc,
+            profile=profile,
+        )
+        return block, crc_ok
+
+    def to_control_slices(self) -> list[bytes]:
+        """Split the block into sixteen 2-byte frame slices."""
+        raw = self.pack()
+        return [raw[2 * k : 2 * k + 2] for k in range(CONTROL_BLOCK_FRAMES)]
+
+    @classmethod
+    def from_control_slices(
+        cls,
+        slices: Sequence[bytes],
+        *,
+        verify_crc: bool = True,
+        profile: ControlWireProfile = ASSUMED_WIRE_PROFILE,
+    ) -> tuple[Or25ControlBlock, bool]:
+        """Assemble sixteen 2-byte frame slices into (Or25ControlBlock, crc_ok)."""
+        if len(slices) != CONTROL_BLOCK_FRAMES or any(len(s) != 2 for s in slices):
+            raise Or25ControlError("Control block requires sixteen 2-byte slices")
+        return cls.unpack(b"".join(slices), verify_crc=verify_crc, profile=profile)
+
+    def receive_at(
+        self,
+        node: NodeAddresses,
+        *,
+        frame_err_mask: int = 0,
+        buffer_blocked: bool = False,
+    ) -> tuple[Or25ControlBlock, AckState]:
+        """Return (block to forward, states set by this node) as the block passes a node.
+
+        Only the acknowledgement changes, and bits set by earlier nodes are kept.
+        """
+        if not node.accepts(self.target_addr) or node.is_own_address(self.source_addr):
+            return self, AckState.NONE
+        if not self.crc_valid or frame_err_mask & CRC_PROTECTED_FRAME_MASK:
+            state = AckState.CRC_ERROR
+        elif buffer_blocked:
+            state = AckState.BUFFER_BLOCKED
+        else:
+            state = AckState.RECEIVED
+        return replace(self, ack=self.ack | self.profile.encode_ack(state)), state
 
 
 class BlockSyncState(IntEnum):
@@ -56,263 +415,33 @@ class BlockSyncState(IntEnum):
     BLOCK_LOCKED = 2
 
 
-def crc16_ccitt_false(data: bytes | bytearray) -> int:
-    """Compute CRC-16/CCITT-FALSE (poly=0x1021, init=0xFFFF, no reflection, xorout=0)."""
-    crc = 0xFFFF
-    for byte_val in data:
-        crc ^= byte_val << 8
-        for _ in range(8):
-            if crc & 0x8000:
-                crc = ((crc << 1) ^ 0x1021) & 0xFFFF
-            else:
-                crc = (crc << 1) & 0xFFFF
-    return crc
+class Or25BlockSyncFsm:
+    """16-frame control block synchronization and assembly state machine.
 
+    While locked, a block start may carry ALT (for example a super block preamble), or
+    an unrecognized preamble for up to k_miss - 1 consecutive blocks, without losing lock.
+    """
 
-def verify_crc16_residue(block_first_30_bytes: bytes | bytearray) -> bool:
-    """Verify that CRC-16/CCITT-FALSE across bytes 0..29 equals residue 0x0000."""
-    if len(block_first_30_bytes) != 30:
-        raise ValueError(
-            f"CRC-16 residue verification requires 30 bytes (0..29), got {len(block_first_30_bytes)}"
-        )
-    return crc16_ccitt_false(block_first_30_bytes) == 0x0000
-
-
-@dataclass(frozen=True)
-class TxRxStatus:
-    """2-byte in-flight recipient delivery status at Control Block bytes 30..31."""
-
-    addr_match: bool = False
-    crc_err: bool = False
-    ack: bool = False
-    nak_busy: bool = False
-    nak_reject: bool = False
-    phy_err_seen: bool = False
-    reserved_bits: int = 0
-    result_code: int = 0
-    rx_acc_count: int = 0
-
-    def __post_init__(self) -> None:
-        if not (0 <= self.reserved_bits <= 0x3):
-            raise ValueError(f"reserved_bits out of [0, 3]: {self.reserved_bits!r}")
-        if not (0 <= self.result_code <= 0xF):
-            raise ValueError(f"result_code out of [0, 15]: {self.result_code!r}")
-        if not (0 <= self.rx_acc_count <= 0xF):
-            raise ValueError(f"rx_acc_count out of [0, 15]: {self.rx_acc_count!r}")
-
-    def to_u16(self) -> int:
-        """Pack status into a big-endian 16-bit integer."""
-        b30 = (
-            (int(bool(self.addr_match)) << 7)
-            | (int(bool(self.crc_err)) << 6)
-            | (int(bool(self.ack)) << 5)
-            | (int(bool(self.nak_busy)) << 4)
-            | (int(bool(self.nak_reject)) << 3)
-            | (int(bool(self.phy_err_seen)) << 2)
-            | (self.reserved_bits & 0x3)
-        )
-        b31 = ((self.result_code & 0xF) << 4) | (self.rx_acc_count & 0xF)
-        return (b30 << 8) | b31
-
-    @classmethod
-    def from_u16(cls, val: int) -> TxRxStatus:
-        """Unpack a big-endian 16-bit integer into TxRxStatus fields."""
-        if isinstance(val, bool) or not (0 <= val <= 0xFFFF):
-            raise ValueError(f"tx_rx_status must be in [0x0000, 0xFFFF], got {val!r}")
-        b30 = (val >> 8) & 0xFF
-        b31 = val & 0xFF
-        return cls(
-            addr_match=bool((b30 >> 7) & 1),
-            crc_err=bool((b30 >> 6) & 1),
-            ack=bool((b30 >> 5) & 1),
-            nak_busy=bool((b30 >> 4) & 1),
-            nak_reject=bool((b30 >> 3) & 1),
-            phy_err_seen=bool((b30 >> 2) & 1),
-            reserved_bits=b30 & 0x3,
-            result_code=(b31 >> 4) & 0xF,
-            rx_acc_count=b31 & 0xF,
-        )
-
-    def with_recipient_update(
+    def __init__(
         self,
         *,
-        local_addr: int,
-        target_addr: int,
-        crc_valid: bool,
-        phy_err: bool = False,
-        rx_busy: bool = False,
-        msg_supported: bool = True,
-    ) -> TxRxStatus:
-        """Apply in-flight recipient status accumulation on Frame 15."""
-        is_bcast = target_addr == BROADCAST_ADDR
-        if not is_bcast and target_addr != local_addr:
-            return self
-
-        new_crc_err = self.crc_err
-        new_ack = self.ack
-        new_nak_busy = self.nak_busy
-        new_nak_reject = self.nak_reject
-        new_phy_err = self.phy_err_seen or phy_err
-        node_acked = False
-
-        if not crc_valid:
-            new_crc_err = True
-            local_res = int(ControlResultCode.ERR_CRC)
-        elif phy_err:
-            local_res = int(ControlResultCode.ERR_CRC)
-        elif not msg_supported:
-            new_nak_reject = True
-            local_res = int(ControlResultCode.ERR_REJECT)
-        elif rx_busy:
-            new_nak_busy = True
-            local_res = int(ControlResultCode.ERR_BUSY)
-        else:
-            new_ack = True
-            node_acked = True
-            local_res = int(ControlResultCode.OK_ACK)
-
-        new_count = min(15, self.rx_acc_count + (1 if node_acked else 0))
-
-        if self.result_code == int(ControlResultCode.NO_TARGET):
-            new_res = local_res
-        elif is_bcast and (
-            (new_ack and (new_crc_err or new_nak_busy or new_nak_reject))
-            or self.result_code != local_res
-        ):
-            new_res = int(ControlResultCode.BCAST_PARTIAL)
-        else:
-            new_res = local_res
-
-        return TxRxStatus(
-            addr_match=True,
-            crc_err=new_crc_err,
-            ack=new_ack,
-            nak_busy=new_nak_busy,
-            nak_reject=new_nak_reject,
-            phy_err_seen=new_phy_err,
-            reserved_bits=self.reserved_bits,
-            result_code=new_res,
-            rx_acc_count=new_count,
-        )
-
-
-@dataclass(frozen=True)
-class Or25ControlBlock:
-    """32-byte OpenRing25 Control Block assembled across 16 consecutive frames."""
-
-    arbitration_prio: int
-    msg_type_flags: int
-    target_addr: int
-    source_addr: int
-    payload: bytes
-    tx_rx_status: TxRxStatus = field(default_factory=TxRxStatus)
-    crc16_override: int | None = None
-
-    def __post_init__(self) -> None:
-        if not (0 <= self.arbitration_prio <= 0xFF) or not (
-            0 <= self.msg_type_flags <= 0xFF
-        ):
-            raise Or25ControlError("Control Block 8-bit header fields out of range")
-        if not (0 <= self.target_addr <= 0xFFFF) or not (
-            0 <= self.source_addr <= 0xFFFF
-        ):
-            raise Or25ControlError("Control Block 16-bit address fields out of range")
-        if len(self.payload) != CONTROL_PAYLOAD_BYTES:
-            raise Or25ControlError(
-                f"Control Block payload must be {CONTROL_PAYLOAD_BYTES} bytes, got {len(self.payload)}"
-            )
-        if self.crc16_override is not None and not (0 <= self.crc16_override <= 0xFFFF):
-            raise Or25ControlError("crc16_override out of 16-bit range")
-
-    def _protected_28_bytes(self) -> bytes:
-        return (
-            bytes([self.arbitration_prio, self.msg_type_flags])
-            + self.target_addr.to_bytes(2, "big")
-            + self.source_addr.to_bytes(2, "big")
-            + bytes(self.payload)
-        )
-
-    @property
-    def computed_crc16(self) -> int:
-        """CRC-16/CCITT-FALSE computed over bytes 0..27."""
-        return crc16_ccitt_false(self._protected_28_bytes())
-
-    @property
-    def crc16(self) -> int:
-        """Effective wire CRC-16 (crc16_override if set, else computed_crc16)."""
-        return (
-            self.crc16_override
-            if self.crc16_override is not None
-            else self.computed_crc16
-        )
-
-    @property
-    def crc_valid(self) -> bool:
-        """True if effective wire CRC-16 matches computed CRC-16 over bytes 0..27."""
-        return self.crc16 == self.computed_crc16
-
-    def pack(self) -> bytes:
-        """Serialize Control Block into 32 big-endian bytes."""
-        return (
-            self._protected_28_bytes()
-            + self.crc16.to_bytes(2, "big")
-            + self.tx_rx_status.to_u16().to_bytes(2, "big")
-        )
-
-    @classmethod
-    def unpack(
-        cls, raw_32: bytes, *, verify_crc: bool = True
-    ) -> tuple[Or25ControlBlock, bool]:
-        """Deserialize 32 bytes into (Or25ControlBlock, crc_ok)."""
-        if len(raw_32) != CONTROL_BLOCK_BYTES:
-            raise Or25ControlError(
-                f"Control Block must be {CONTROL_BLOCK_BYTES} bytes, got {len(raw_32)}"
-            )
-        expected_crc = crc16_ccitt_false(raw_32[:28])
-        rx_crc = int.from_bytes(raw_32[28:30], "big")
-        crc_ok = rx_crc == expected_crc
-        if verify_crc and not crc_ok:
-            raise Or25CrcError(
-                f"Control Block CRC-16 mismatch: expected 0x{expected_crc:04X}, got 0x{rx_crc:04X}"
-            )
-        blk = cls(
-            arbitration_prio=raw_32[0],
-            msg_type_flags=raw_32[1],
-            target_addr=int.from_bytes(raw_32[2:4], "big"),
-            source_addr=int.from_bytes(raw_32[4:6], "big"),
-            payload=bytes(raw_32[6:28]),
-            tx_rx_status=TxRxStatus.from_u16(int.from_bytes(raw_32[30:32], "big")),
-            crc16_override=None if crc_ok else rx_crc,
-        )
-        return blk, crc_ok
-
-    def to_control_slices(self) -> list[bytes]:
-        """Split 32-byte Control Block into sixteen 2-byte frame slices."""
-        raw = self.pack()
-        return [raw[2 * k : 2 * k + 2] for k in range(CONTROL_BLOCK_FRAMES)]
-
-    @classmethod
-    def from_control_slices(
-        cls, slices: Sequence[bytes], *, verify_crc: bool = True
-    ) -> tuple[Or25ControlBlock, bool]:
-        """Assemble sixteen 2-byte frame slices into (Or25ControlBlock, crc_ok)."""
-        if len(slices) != CONTROL_BLOCK_FRAMES or any(len(s) != 2 for s in slices):
-            raise Or25ControlError("Control Block requires sixteen 2-byte slices")
-        return cls.unpack(b"".join(slices), verify_crc=verify_crc)
-
-
-class Or25BlockSyncFsm:
-    """16-frame Control Block synchronization and assembly state machine."""
-
-    def __init__(self) -> None:
+        k_miss: int = 3,
+        profile: ControlWireProfile = ASSUMED_WIRE_PROFILE,
+    ) -> None:
+        if k_miss < 1:
+            raise ValueError("k_miss must be at least 1")
+        self.k_miss: int = k_miss
+        self.profile: ControlWireProfile = profile
         self.state: BlockSyncState = BlockSyncState.BLOCK_UNLOCKED
         self.block_locked: bool = False
         self.frame_index: int = 0
         self.align_err_count: int = 0
         self.block_err_count: int = 0
+        self.start_miss_count: int = 0
         self.last_block_frame_err_mask: int = 0
         self._buf: bytearray = bytearray(CONTROL_BLOCK_BYTES)
         self._cur_err_mask: int = 0
+        self._consecutive_misses: int = 0
 
     def reset(self) -> None:
         """Reset FSM to BLOCK_UNLOCKED and clear partial buffers."""
@@ -321,6 +450,13 @@ class Or25BlockSyncFsm:
         self.frame_index = 0
         self._buf = bytearray(CONTROL_BLOCK_BYTES)
         self._cur_err_mask = 0
+        self._consecutive_misses = 0
+
+    def _emit(self) -> tuple[Or25ControlBlock, bool]:
+        self.last_block_frame_err_mask = self._cur_err_mask
+        return Or25ControlBlock.unpack(
+            bytes(self._buf), verify_crc=False, profile=self.profile
+        )
 
     def _anchor_frame_0(self, control_slice: bytes, frame_err: bool) -> None:
         self.frame_index = 0
@@ -335,7 +471,11 @@ class Or25BlockSyncFsm:
         *,
         frame_err: bool = False,
     ) -> tuple[Or25ControlBlock, bool] | None:
-        """Advance FSM by one frame; return (Or25ControlBlock, crc_ok) on block completion."""
+        """Advance FSM by one frame; return (Or25ControlBlock, crc_ok) on block completion.
+
+        frame_err reports a parity or line code error. An unrecognized preamble alone is
+        not such an error, because the control bytes may still be intact.
+        """
         if len(control_slice) != 2:
             raise Or25ControlError(
                 f"control_slice must be 2 bytes, got {len(control_slice)}"
@@ -367,15 +507,12 @@ class Or25BlockSyncFsm:
                 return None
 
             # expected_idx == 0 (verifying 16-frame block periodicity)
-            if preamble == PreambleType.BLOCK:
-                blk, crc_ok = Or25ControlBlock.unpack(
-                    bytes(self._buf), verify_crc=False
-                )
-                self.last_block_frame_err_mask = self._cur_err_mask
+            if preamble in (PreambleType.BLOCK, PreambleType.ALT):
+                completed = self._emit()
                 self.state = BlockSyncState.BLOCK_LOCKED
                 self.block_locked = True
                 self._anchor_frame_0(control_slice, frame_err)
-                return blk, crc_ok
+                return completed
 
             self.align_err_count += 1
             self.reset()
@@ -383,11 +520,16 @@ class Or25BlockSyncFsm:
 
         # self.state == BlockSyncState.BLOCK_LOCKED
         if expected_idx == 0:
-            if preamble == PreambleType.BLOCK:
-                self._anchor_frame_0(control_slice, frame_err)
+            if preamble is None:
+                self.start_miss_count += 1
+                self._consecutive_misses += 1
             else:
+                self._consecutive_misses = 0
+            if preamble == PreambleType.FRAME or self._consecutive_misses >= self.k_miss:
                 self.block_err_count += 1
                 self.reset()
+            else:
+                self._anchor_frame_0(control_slice, frame_err)
             return None
 
         # expected_idx in 1..15 while BLOCK_LOCKED
@@ -395,6 +537,7 @@ class Or25BlockSyncFsm:
             self.block_err_count += 1
             self.state = BlockSyncState.BLOCK_SYNCING
             self.block_locked = False
+            self._consecutive_misses = 0
             self._anchor_frame_0(control_slice, frame_err)
             return None
 
@@ -404,7 +547,5 @@ class Or25BlockSyncFsm:
             self._cur_err_mask |= 1 << expected_idx
 
         if expected_idx == 15:
-            blk, crc_ok = Or25ControlBlock.unpack(bytes(self._buf), verify_crc=False)
-            self.last_block_frame_err_mask = self._cur_err_mask
-            return blk, crc_ok
+            return self._emit()
         return None

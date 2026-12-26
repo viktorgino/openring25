@@ -3,7 +3,7 @@
 # Compatible with the MOST25 physical and link layers.
 
 schema_id: "openring25.frame_format.v1"
-version: "1.0.0"
+version: "2.0.0"
 title: "OpenRing25 512-Bit Frame Format Specification"
 compatibility: "compatible with the MOST25 physical and link layers"
 
@@ -22,6 +22,8 @@ constants:
   control_slice_bytes_per_frame: 2
   control_block_frames: 16
   control_block_bytes: 32
+  super_block_blocks: 64
+  message_blocks_per_super_block: 62
   bit_serialization_order: "MSB_FIRST"
   network_byte_order: "BIG_ENDIAN"
 
@@ -96,7 +98,7 @@ preambles:
   OR25_PREAMBLE_ALT:
     logical_nibble: 0xE
     logical_nibble_bin: "1110"
-    role: "Secondary / ring-initialization / diagnostic marker"
+    role: "Secondary marker; may replace the block preamble, for example at a super block"
     frame_index_constraint: "any"
     ui_after_prev_0: "11100100"
     ui_after_prev_0_hex: 0xE4
@@ -252,23 +254,54 @@ parity:
   frame_dc_balance_zeros: 512
   preserves_frame_trailing_ui_polarity: true
 
-control_block_crc16:
-  algorithm: "CRC-16/CCITT-FALSE"
-  width_bits: 16
-  poly: 0x1021
-  init: 0xFFFF
-  refin: false
-  refout: false
-  xorout: 0x0000
-  covered_block_byte_range: [0, 27]
-  crc_block_byte_range: [28, 29]
-  status_block_byte_range: [30, 31]
-  check_ascii_123456789: 0x29B1
-  valid_30byte_residue: 0x0000
+control_block:
+  fields:
+    - { name: "arbitration", byte_range: [0, 3] }
+    - { name: "target_addr", byte_range: [4, 5] }
+    - { name: "source_addr", byte_range: [6, 7] }
+    - { name: "msg_type", byte_range: [8, 8] }
+    - { name: "data", byte_range: [9, 25] }
+    - { name: "crc", byte_range: [26, 27] }
+    - { name: "ack", byte_range: [28, 29] }
+    - { name: "reserved", byte_range: [30, 31] }
+  message_types:
+    NORMAL: 0x00
+    REMOTE_READ: 0x01
+    REMOTE_WRITE: 0x02
+    RESOURCE_ALLOCATE: 0x03
+    RESOURCE_DEALLOCATE: 0x04
+    REMOTE_GET_SOURCE: 0x05
+  address_map:
+    - { range: [0x0000, 0x000F], use: "internal" }
+    - { range: [0x0010, 0x00FF], use: "static" }
+    - { range: [0x0100, 0x013F], use: "dynamic_logical" }
+    - { range: [0x0140, 0x02FF], use: "logical" }
+    - { range: [0x0300, 0x03C7], use: "group" }
+    - { range: [0x03C8, 0x03C8], use: "blocking_broadcast" }
+    - { range: [0x03C9, 0x03FE], use: "group" }
+    - { range: [0x03FF, 0x03FF], use: "unblocking_broadcast" }
+    - { range: [0x0400, 0x043F], use: "node_position" }
+    - { range: [0x0440, 0x04FF], use: "reserved" }
+    - { range: [0x0500, 0x0FEF], use: "logical" }
+    - { range: [0x0FF0, 0x0FF0], use: "debug" }
+    - { range: [0x0FF1, 0x0FFD], use: "reserved" }
+    - { range: [0x0FFE, 0x0FFF], use: "initial" }
+    - { range: [0x1000, 0xFFFE], use: "reserved" }
+    - { range: [0xFFFF, 0xFFFF], use: "uninitialized" }
+  assumed_wire_profile:
+    crc_poly: 0x1021
+    crc_init: 0xFFFF
+    crc_refin: false
+    crc_refout: false
+    crc_xorout: 0x0000
+    crc_covered_byte_range: [0, 25]
+    ack_received_mask: 0x0001
+    ack_buffer_blocked_mask: 0x0002
+    ack_crc_error_mask: 0x0004
 
 test_vectors:
   worked_frame_0:
-    description: "Block-start frame (0xB), BD=10 (40B sync, 20B async), sync=0x01..0x28, async=20x0x00, ctrl=[0xC1, 0x19], status7=0b1101000"
+    description: "Block-start frame (0xB), BD=10 (40B sync, 20B async), sync=0x01..0x28, async=20x0x00, ctrl=[0xC1, 0x19] (arbitrary bytes), status7=0b1101000"
     preamble_name: "OR25_PREAMBLE_BLOCK"
     logical_byte_0: 0xBA
     boundary_descriptor: 10
@@ -290,3 +323,59 @@ test_vectors:
       ones_count: 512
       zeros_count: 512
       ending_prev_ui: 1
+
+# Source of every value above. The entry with the longest matching path applies.
+# Labels and source IDs are defined in SOURCES.md.
+provenance:
+  schema_id: { status: ORIGINAL }
+  version: { status: ORIGINAL }
+  title: { status: ORIGINAL }
+  compatibility: { status: ORIGINAL, note: "A design goal, not a tested property." }
+  constants: { status: SOURCED, source: "BOOK Table 5.1, p. 87" }
+  constants.uis_per_bit: { status: SOURCED, source: "US8311174 Figs. 2 to 5" }
+  constants.frame_uis: { status: SOURCED, source: "US8311174 Fig. 9" }
+  constants.preamble_uis: { status: DERIVED }
+  constants.bmc_encoded_bits_per_frame: { status: DERIVED }
+  constants.bmc_encoded_uis_per_frame: { status: DERIVED }
+  constants.quadlet_bytes: { status: SOURCED, source: "BOOK p. 88" }
+  constants.control_block_frames: { status: SOURCED, source: "BOOK p. 100" }
+  constants.control_block_bytes: { status: SOURCED, source: "BOOK p. 100" }
+  constants.super_block_blocks: { status: SOURCED, source: "US8154989 Fig. 8, preamble 810" }
+  constants.message_blocks_per_super_block: { status: SOURCED, source: "BOOK p. 103" }
+  constants.bit_serialization_order: { status: ASSUMED }
+  constants.network_byte_order: { status: ASSUMED }
+  sample_rates: { status: DERIVED }
+  sample_rates.rate_44k1.fs_hz: { status: SOURCED, source: "BOOK p. 87" }
+  sample_rates.rate_48k.fs_hz: { status: SOURCED, source: "BOOK p. 87" }
+  sample_rates.rate_44k1.ddr_io_clk_hz: { status: ORIGINAL }
+  sample_rates.rate_44k1.oversample_4x_rate_hz: { status: ORIGINAL }
+  sample_rates.rate_48k.ddr_io_clk_hz: { status: ORIGINAL }
+  sample_rates.rate_48k.oversample_4x_rate_hz: { status: ORIGINAL }
+  bmc_coding: { status: SOURCED, source: "US8311174 Figs. 2 to 7" }
+  preambles: { status: ASSUMED, note: "S/PDIF (AES3) waveforms. No public source found for MOST25." }
+  boundary_descriptor: { status: SOURCED, source: "BOOK Table 5.1, p. 87 and Eq. 5.1, p. 88 to 89" }
+  boundary_descriptor.bit_range_msb_lsb: { status: ASSUMED, note: "Follows from bit_serialization_order." }
+  boundary_descriptor.invalid_reserved_range: { status: DERIVED }
+  frame_layout: { status: SOURCED, source: "BOOK Table 5.1, p. 87", note: "Positions and sizes. wire_ui_range is DERIVED." }
+  frame_layout.preamble_slot.bit_range_msb_lsb: { status: ASSUMED, note: "Follows from bit_serialization_order." }
+  frame_layout.boundary_descriptor.bit_range_msb_lsb: { status: ASSUMED, note: "Follows from bit_serialization_order." }
+  frame_layout.frame_control_status.bit_range_msb_lsb: { status: ASSUMED, note: "Follows from bit_serialization_order." }
+  frame_layout.frame_parity.bit_range_msb_lsb: { status: ASSUMED, note: "Follows from bit_serialization_order." }
+  frame_layout.preamble_slot.line_coding: { status: ASSUMED }
+  frame_layout.preamble_slot.description: { status: ASSUMED }
+  frame_layout.control_slice.subfields: { status: SOURCED, source: "BOOK Fig. 5.12, p. 100" }
+  frame_layout.frame_control_status.bitfields: { status: CONFLICT, source: "US8154989 (trailer field 840)", note: "Published fields: 6-bit position delay, then a bundle bit. The BOOK does not name the fields." }
+  frame_layout.frame_parity.description: { status: ASSUMED, note: "Parity sense and coverage." }
+  parity: { status: ASSUMED }
+  parity.parity_wire_bit: { status: SOURCED, source: "BOOK Table 5.1, p. 87" }
+  control_block.fields: { status: SOURCED, source: "BOOK Fig. 5.11, p. 100 and p. 101 to 102" }
+  control_block.message_types: { status: SOURCED, source: "BOOK p. 101" }
+  control_block.address_map: { status: SOURCED, source: "BOOK Table 5.7, p. 109", note: "Taken there from MOST Specification 3.0." }
+  control_block.assumed_wire_profile: { status: ASSUMED }
+  test_vectors: { status: ORIGINAL, note: "Chosen input values." }
+  test_vectors.worked_frame_0.logical_byte_0: { status: DERIVED, note: "Inputs include ASSUMED and CONFLICT values. Not evidence about real MOST25 frames." }
+  test_vectors.worked_frame_0.computed_frame_parity: { status: DERIVED, note: "Inputs include ASSUMED and CONFLICT values. Not evidence about real MOST25 frames." }
+  test_vectors.worked_frame_0.byte_63: { status: DERIVED, note: "Inputs include ASSUMED and CONFLICT values. Not evidence about real MOST25 frames." }
+  test_vectors.worked_frame_0.after_prev_ui_0: { status: DERIVED, note: "Inputs include ASSUMED and CONFLICT values. Not evidence about real MOST25 frames." }
+  test_vectors.worked_frame_0.after_prev_ui_1: { status: DERIVED, note: "Inputs include ASSUMED and CONFLICT values. Not evidence about real MOST25 frames." }
+  provenance: { status: ORIGINAL }

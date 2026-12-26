@@ -21,14 +21,12 @@ from or25_ref import (
 )
 
 VECTOR_C_RX_HEX = (
-    "C1 19 01 02 01 00 10 20 00 0C DE AD BE EF "
-    "00 00 00 00 00 00 00 00 00 00 00 00 00 00 "
-    "C3 98 A0 11"
+    "00 00 00 00 01 01 01 00 00 22 00 10 02 08 10 20 "
+    "00 0C DE AD BE EF 00 00 00 00 99 36 00 01 00 00"
 )
 VECTOR_D_RX_HEX = (
-    "F0 8C FF FF 00 01 01 0A BB 80 00 04 00 00 "
-    "00 00 00 00 00 00 00 00 00 00 00 00 00 00 "
-    "9E 24 A0 13"
+    "00 00 00 00 03 C8 01 00 00 02 01 A0 0C 01 01 00 "
+    "00 00 00 00 00 00 00 00 00 00 41 47 00 01 00 00"
 )
 
 
@@ -36,11 +34,10 @@ def _build_3block_stream(seed: int = 25) -> tuple[list[Or25Frame], list[int], Or
     """Construct 48 frames (3 x 16-frame control blocks = 49,152 UIs) with Vectors C & D."""
     rng = random.Random(seed)
     blk0 = Or25ControlBlock(
-        arbitration_prio=0x00,
-        msg_type_flags=0x00,
         target_addr=0x0000,
         source_addr=0x0000,
-        payload=bytes(22),
+        msg_type=0x00,
+        data=bytes(17),
     )
     blk1, _ = Or25ControlBlock.unpack(bytes.fromhex(VECTOR_C_RX_HEX))
     blk2, _ = Or25ControlBlock.unpack(bytes.fromhex(VECTOR_D_RX_HEX))

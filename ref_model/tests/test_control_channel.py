@@ -1,319 +1,555 @@
 # SPDX-License-Identifier: MIT
-"""Unit tests for OpenRing25 32-byte Control Block, CRC-16/CCITT-FALSE, and Block Sync FSM."""
+"""Tests for the 32-byte control block, addressing, acknowledgement, CRC, and block sync."""
 
 from __future__ import annotations
+
+from itertools import product
+import random
 
 import pytest
 
 from or25_ref import (
-    BROADCAST_ADDR,
+    ADDRESS_MAP,
+    ASSUMED_WIRE_PROFILE,
+    BLOCKING_BROADCAST_ADDR,
+    CONTROL_BLOCK_BYTES,
+    CONTROL_DATA_BYTES,
+    UNBLOCKING_BROADCAST_ADDR,
+    UNINITIALIZED_ADDR,
+    AckState,
+    AddressClass,
     BlockSyncState,
     ControlMsgType,
-    ControlResultCode,
+    ControlWireProfile,
+    Crc16Params,
+    DeliveryResult,
+    NodeAddresses,
     Or25BlockSyncFsm,
     Or25ControlBlock,
     Or25ControlError,
     Or25CrcError,
     PreambleType,
-    TxRxStatus,
+    classify_address,
     crc16_ccitt_false,
-    verify_crc16_residue,
+    delivery_result,
+    load_frame_format_spec,
 )
 
 VECTOR_C_TX_HEX = (
-    "C1 19 01 02 01 00 10 20 00 0C DE AD BE EF "
-    "00 00 00 00 00 00 00 00 00 00 00 00 00 00 "
-    "C3 98 00 00"
+    "00 00 00 00 01 01 01 00 00 22 00 10 02 08 10 20 "
+    "00 0C DE AD BE EF 00 00 00 00 99 36 00 00 00 00"
 )
 VECTOR_C_RX_HEX = (
-    "C1 19 01 02 01 00 10 20 00 0C DE AD BE EF "
-    "00 00 00 00 00 00 00 00 00 00 00 00 00 00 "
-    "C3 98 A0 11"
+    "00 00 00 00 01 01 01 00 00 22 00 10 02 08 10 20 "
+    "00 0C DE AD BE EF 00 00 00 00 99 36 00 01 00 00"
 )
 VECTOR_D_RX_HEX = (
-    "F0 8C FF FF 00 01 01 0A BB 80 00 04 00 00 "
-    "00 00 00 00 00 00 00 00 00 00 00 00 00 00 "
-    "9E 24 A0 13"
+    "00 00 00 00 03 C8 01 00 00 02 01 A0 0C 01 01 00 "
+    "00 00 00 00 00 00 00 00 00 00 41 47 00 01 00 00"
 )
 
-
-def test_crc16_ccitt_false_worked_spec_vectors_and_single_bit_detection() -> None:
-    # Vector A: standard ASCII check "123456789" -> 0x29B1
-    assert crc16_ccitt_false(b"123456789") == 0x29B1
-    assert crc16_ccitt_false(b"123456789\x29\xB1") == 0x0000
-
-    # Vector B: 28 zero bytes -> 0xAC9F
-    assert crc16_ccitt_false(bytes(28)) == 0xAC9F
-    assert verify_crc16_residue(bytes(28) + b"\xAC\x9F") is True
-
-    # Vector C: Unicast CMD_SET -> 0xC398
-    vec_c = bytes.fromhex(VECTOR_C_TX_HEX)
-    assert crc16_ccitt_false(vec_c[:28]) == 0xC398
-    assert verify_crc16_residue(vec_c[:30]) is True
-
-    # Vector D: Broadcast RING_ADMIN -> 0x9E24
-    vec_d = bytes.fromhex(VECTOR_D_RX_HEX)
-    assert crc16_ccitt_false(vec_d[:28]) == 0x9E24
-    assert verify_crc16_residue(vec_d[:30]) is True
-
-    # Every single-bit flip across all 240 bits of bytes 0..29 must fail residue check
-    for byte_idx in range(30):
-        for bit_idx in range(8):
-            mutated = bytearray(vec_c[:30])
-            mutated[byte_idx] ^= 1 << bit_idx
-            assert verify_crc16_residue(mutated) is False
-
-    with pytest.raises(ValueError):
-        verify_crc16_residue(bytes(29))
+BLOCK, FRAME, ALT = PreambleType.BLOCK, PreambleType.FRAME, PreambleType.ALT
 
 
-def test_tx_rx_status_packing_and_in_flight_recipient_updates() -> None:
-    st0 = TxRxStatus()
-    assert st0.to_u16() == 0x0000
-    assert TxRxStatus.from_u16(0x0000) == st0
-
-    # Non-matching unicast node leaves status untouched
-    st_pass = st0.with_recipient_update(
-        local_addr=0x0199, target_addr=0x0102, crc_valid=True
-    )
-    assert st_pass == st0
-
-    # Vector C matching unicast ACK -> 0xA011
-    st_uni_ack = st0.with_recipient_update(
-        local_addr=0x0102, target_addr=0x0102, crc_valid=True
-    )
-    assert st_uni_ack.to_u16() == 0xA011
-    assert TxRxStatus.from_u16(0xA011) == st_uni_ack
-
-    # Vector D broadcast across 3 slaves -> 0xA013
-    st_bcast = st0
-    for addr in (0x0010, 0x0011, 0x0012):
-        st_bcast = st_bcast.with_recipient_update(
-            local_addr=addr, target_addr=BROADCAST_ADDR, crc_valid=True
-        )
-    assert st_bcast.to_u16() == 0xA013
-
-    # Saturating 4-bit rx_acc_count at 15
-    for addr in range(0x0020, 0x0035):
-        st_bcast = st_bcast.with_recipient_update(
-            local_addr=addr, target_addr=BROADCAST_ADDR, crc_valid=True
-        )
-    assert st_bcast.rx_acc_count == 15
-    assert st_bcast.to_u16() == 0xA01F
-
-    # Error & NAK responses
-    st_crc_err = st0.with_recipient_update(
-        local_addr=0x0102, target_addr=0x0102, crc_valid=False
-    )
-    assert st_crc_err.addr_match is True
-    assert st_crc_err.crc_err is True
-    assert st_crc_err.ack is False
-    assert st_crc_err.result_code == int(ControlResultCode.ERR_CRC)
-    assert st_crc_err.rx_acc_count == 0
-
-    st_busy = st0.with_recipient_update(
-        local_addr=0x0102, target_addr=0x0102, crc_valid=True, rx_busy=True
-    )
-    assert st_busy.nak_busy is True
-    assert st_busy.ack is False
-    assert st_busy.result_code == int(ControlResultCode.ERR_BUSY)
-
-    st_reject = st0.with_recipient_update(
-        local_addr=0x0102, target_addr=0x0102, crc_valid=True, msg_supported=False
-    )
-    assert st_reject.nak_reject is True
-    assert st_reject.ack is False
-    assert st_reject.result_code == int(ControlResultCode.ERR_REJECT)
-
-    st_phy = st0.with_recipient_update(
-        local_addr=0x0102, target_addr=0x0102, crc_valid=True, phy_err=True
-    )
-    assert st_phy.phy_err_seen is True
-    assert st_phy.ack is False
-
-    # Broadcast mixed ACK + BUSY -> BCAST_PARTIAL (0xF)
-    st_mixed = st0.with_recipient_update(
-        local_addr=0x0010, target_addr=BROADCAST_ADDR, crc_valid=True
-    ).with_recipient_update(
-        local_addr=0x0011, target_addr=BROADCAST_ADDR, crc_valid=True, rx_busy=True
-    )
-    assert st_mixed.ack is True
-    assert st_mixed.nak_busy is True
-    assert st_mixed.result_code == int(ControlResultCode.BCAST_PARTIAL)
-    assert st_mixed.rx_acc_count == 1
+def _block(target: int = 0x0101, source: int = 0x0100, **kwargs) -> Or25ControlBlock:
+    fields = {"msg_type": 0, "data": bytes(range(CONTROL_DATA_BYTES))} | kwargs
+    return Or25ControlBlock(target_addr=target, source_addr=source, **fields)
 
 
-def test_control_block_pack_unpack_slices_and_crc_faults() -> None:
-    blk_c, crc_ok = Or25ControlBlock.unpack(bytes.fromhex(VECTOR_C_RX_HEX))
-    assert crc_ok is True
-    assert blk_c.arbitration_prio == 0xC1
-    assert (blk_c.msg_type_flags >> 4) == int(ControlMsgType.CMD_SET)
-    assert blk_c.target_addr == 0x0102
-    assert blk_c.source_addr == 0x0100
-    assert blk_c.crc16 == 0xC398
-    assert blk_c.crc_valid is True
-    assert blk_c.tx_rx_status.to_u16() == 0xA011
-    assert blk_c.pack() == bytes.fromhex(VECTOR_C_RX_HEX)
+def _node(pos: int, **kwargs) -> NodeAddresses:
+    return NodeAddresses(logical=0x0100 + pos, position=pos, **kwargs)
 
-    slices = blk_c.to_control_slices()
+
+def _feed(fsm: Or25BlockSyncFsm, block: Or25ControlBlock, start=BLOCK, errs=()) -> list:
+    """Feed one block; frames in errs arrive with frame_err=True. Return all emissions."""
+    out = []
+    for k, sl in enumerate(block.to_control_slices()):
+        res = fsm.step(True, start if k == 0 else FRAME, sl, frame_err=k in errs)
+        if res is not None:
+            out.append(res)
+    return out
+
+
+def _locked_fsm(**kwargs) -> Or25BlockSyncFsm:
+    """Return an FSM in BLOCK_LOCKED at the end of a block (frame_index 15)."""
+    fsm = Or25BlockSyncFsm(**kwargs)
+    _feed(fsm, _block())
+    _feed(fsm, _block())
+    assert fsm.state == BlockSyncState.BLOCK_LOCKED and fsm.frame_index == 15
+    return fsm
+
+
+# --- Layout -------------------------------------------------------------------------
+
+
+def test_every_field_sits_at_its_published_byte_position() -> None:
+    raw = bytes(range(0x40, 0x40 + CONTROL_BLOCK_BYTES))
+    blk, crc_ok = Or25ControlBlock.unpack(raw, verify_crc=False)
+    assert crc_ok is False
+    assert blk.arbitration == raw[0:4]
+    assert blk.target_addr == 0x4445
+    assert blk.source_addr == 0x4647
+    assert blk.msg_type == raw[8]
+    assert blk.data == raw[9:26] and len(blk.data) == 17
+    assert blk.crc == 0x5A5B
+    assert blk.ack == 0x5C5D
+    assert blk.reserved == raw[30:32]
+    assert blk.pack() == raw
+
+
+def test_worked_vectors_c_and_d() -> None:
+    sent, crc_ok = Or25ControlBlock.unpack(bytes.fromhex(VECTOR_C_TX_HEX))
+    assert crc_ok and sent.crc_valid
+    assert (sent.target_addr, sent.source_addr) == (0x0101, 0x0100)
+    assert sent.msg_type == ControlMsgType.NORMAL
+    received, state = sent.receive_at(_node(1))
+    assert state is AckState.RECEIVED
+    assert received.pack() == bytes.fromhex(VECTOR_C_RX_HEX)
+
+    bcast = _block(BLOCKING_BROADCAST_ADDR, data=bytes.fromhex("0201A00C0101") + bytes(11))
+    for pos in (1, 2, 3):
+        bcast, _ = bcast.receive_at(_node(pos))
+    assert bcast.pack() == bytes.fromhex(VECTOR_D_RX_HEX)
+
+
+def test_slices_roundtrip_and_crc_faults() -> None:
+    blk = _block()
+    slices = blk.to_control_slices()
     assert len(slices) == 16
-    assert all(len(s) == 2 for s in slices)
-    assert Or25ControlBlock.from_control_slices(slices) == (blk_c, True)
+    assert Or25ControlBlock.from_control_slices(slices) == (blk, True)
 
-    # Corrupted CRC handling
-    bad_blk = Or25ControlBlock(
-        arbitration_prio=blk_c.arbitration_prio,
-        msg_type_flags=blk_c.msg_type_flags,
-        target_addr=blk_c.target_addr,
-        source_addr=blk_c.source_addr,
-        payload=blk_c.payload,
-        tx_rx_status=blk_c.tx_rx_status,
-        crc16_override=0xDEAD,
-    )
-    assert bad_blk.crc_valid is False
-    bad_raw = bad_blk.pack()
+    bad = _block(crc_override=blk.crc ^ 0x8000)
+    assert bad.crc_valid is False
     with pytest.raises(Or25CrcError):
-        Or25ControlBlock.unpack(bad_raw, verify_crc=True)
-    recovered_bad, ok = Or25ControlBlock.unpack(bad_raw, verify_crc=False)
-    assert ok is False
-    assert recovered_bad.crc16 == 0xDEAD
+        Or25ControlBlock.unpack(bad.pack())
+    assert Or25ControlBlock.unpack(bad.pack(), verify_crc=False) == (bad, False)
+    with pytest.raises(Or25CrcError):
+        Or25ControlBlock.from_control_slices(bad.to_control_slices())
+    assert Or25ControlBlock.from_control_slices(bad.to_control_slices(), verify_crc=False) == (bad, False)
 
-    # Validation checks
-    with pytest.raises(Or25ControlError):
-        Or25ControlBlock(
-            arbitration_prio=0x80,
-            msg_type_flags=0x10,
-            target_addr=0x0001,
-            source_addr=0x0002,
-            payload=bytes(21),  # Must be 22 bytes
-        )
+
+def test_crc_detects_every_single_bit_error_and_ignores_ack_and_reserved() -> None:
+    raw = _block().pack()
+    for bit in range(CONTROL_BLOCK_BYTES * 8):
+        mutated = bytearray(raw)
+        mutated[bit // 8] ^= 0x80 >> (bit % 8)
+        _, crc_ok = Or25ControlBlock.unpack(bytes(mutated), verify_crc=False)
+        assert crc_ok is (bit // 8 >= 28)
+
+
+def test_block_validation() -> None:
+    for kwargs in (
+        {"data": bytes(16)},
+        {"arbitration": bytes(3)},
+        {"reserved": bytes(1)},
+        {"msg_type": 0x100},
+        {"target": 0x1_0000},
+        {"source": -1},
+        {"ack": 0x1_0000},
+        {"crc_override": 0x1_0000},
+    ):
+        with pytest.raises(Or25ControlError):
+            _block(**kwargs)
     with pytest.raises(Or25ControlError):
         Or25ControlBlock.unpack(bytes(31))
     with pytest.raises(Or25ControlError):
         Or25ControlBlock.from_control_slices([b"\x00\x00"] * 15)
 
 
-def test_block_sync_fsm_acquisition_continuous_blocks_and_fault_recovery() -> None:
-    fsm = Or25BlockSyncFsm()
-    assert fsm.state == BlockSyncState.BLOCK_UNLOCKED
-    assert fsm.block_locked is False
+# --- CRC parameters and wire profile ------------------------------------------------
 
+
+def test_crc_check_values() -> None:
+    check = b"123456789"
+    assert crc16_ccitt_false(check) == 0x29B1
+    assert crc16_ccitt_false(bytes(26)) == 0x304E
+    # Published check values of two other CRC-16 variants exercise reflection and xorout.
+    assert Crc16Params(0x8005, 0x0000, True, True, 0x0000).compute(check) == 0xBB3D
+    assert Crc16Params(0x1021, 0xFFFF, True, True, 0xFFFF).compute(check) == 0x906E
+
+
+@pytest.mark.parametrize("field", ["poly", "init", "xorout"])
+@pytest.mark.parametrize("value", [-1, 0x1_0000])
+def test_crc_parameters_are_range_checked(field: str, value: int) -> None:
+    with pytest.raises(Or25ControlError):
+        Crc16Params(**{field: value})
+
+
+def test_custom_wire_profile_changes_crc_span_and_ack_bits() -> None:
+    profile = ControlWireProfile(
+        crc=Crc16Params(poly=0x8005, init=0),
+        crc_first_byte=4,
+        crc_last_byte=20,
+        ack_received_mask=0x8000,
+        ack_buffer_blocked_mask=0x0030,
+        ack_crc_error_mask=0x0001,
+    )
+    a = _block(profile=profile)
+    b = _block(profile=profile, arbitration=b"\x01\x02\x03\x04")
+    assert a.crc == b.crc == Crc16Params(poly=0x8005, init=0).compute(a.pack()[4:21])
+    assert Or25ControlBlock.unpack(b.pack(), profile=profile) == (b, True)
+    assert Or25ControlBlock.from_control_slices(b.to_control_slices(), profile=profile) == (b, True)
+    assert Or25ControlBlock.unpack(b.pack(), verify_crc=False)[1] is False
+    assert b.receive_at(_node(1))[0].ack == 0x8000
+    assert profile.decode_ack(0x0010) == AckState.NONE  # Only part of a two-bit mask
+    assert profile.decode_ack(0x0031) == AckState.BUFFER_BLOCKED | AckState.CRC_ERROR
+
+    fsm = _locked_fsm(profile=profile)
+    assert _feed(fsm, b) == [(b, True)]
+
+    for kwargs in (
+        {"crc_first_byte": -1},
+        {"crc_first_byte": 9, "crc_last_byte": 8},
+        {"crc_last_byte": 26},
+        {"ack_received_mask": 0},
+        {"ack_received_mask": 0x0006},
+        {"ack_crc_error_mask": 0x1_0000},
+    ):
+        with pytest.raises(Or25ControlError):
+            ControlWireProfile(**kwargs)
+
+
+# --- Addressing ---------------------------------------------------------------------
+
+
+def test_address_map_is_complete_and_ordered() -> None:
+    expected_low = 0
+    for low, high, _ in ADDRESS_MAP:
+        assert low == expected_low and high >= low
+        expected_low = high + 1
+    assert expected_low == 0x1_0000
+    with pytest.raises(Or25ControlError):
+        classify_address(0x1_0000)
+
+
+def test_node_accepts_exactly_its_own_group_and_broadcast_addresses() -> None:
+    node = NodeAddresses(logical=0x0142, group=0x0322, position=5)
+    accepted = {addr for addr in range(0x1_0000) if node.accepts(addr)}
+    assert accepted == {0x0142, 0x0322, 0x0405, 0x03C8, 0x03FF}
+
+    # Before initialization only broadcasts match, and 0xFFFF never does.
+    fresh = NodeAddresses()
+    assert fresh.logical == UNINITIALIZED_ADDR
+    assert {a for a in range(0x1_0000) if fresh.accepts(a)} == {0x03C8, 0x03FF}
+
+
+def test_node_address_validation() -> None:
+    for kwargs in (
+        {"logical": 0x0000},
+        {"logical": 0x0300},
+        {"logical": 0x0400},
+        {"logical": 0x0FF0},
+        {"group": 0x03C8},
+        {"group": 0x03FF},
+        {"group": 0x0101},
+        {"position": 64},
+    ):
+        with pytest.raises(Or25ControlError):
+            NodeAddresses(**kwargs)
+    assert NodeAddresses(position=63).position_addr == 0x043F
+
+
+# --- Acknowledgement ----------------------------------------------------------------
+
+
+def test_receiver_state_priority_and_untouched_cases() -> None:
+    blk = _block()
+    bad = _block(crc_override=blk.crc ^ 1)
+    node = _node(1)
+    assert blk.receive_at(node)[1] is AckState.RECEIVED
+    assert blk.receive_at(node, buffer_blocked=True)[1] is AckState.BUFFER_BLOCKED
+    assert bad.receive_at(node)[1] is AckState.CRC_ERROR
+    assert bad.receive_at(node, buffer_blocked=True)[1] is AckState.CRC_ERROR
+    for frame in range(16):
+        # Frames 14 and 15 carry only the acknowledgement and reserved bytes.
+        expected = AckState.CRC_ERROR if frame <= 13 else AckState.RECEIVED
+        assert blk.receive_at(node, frame_err_mask=1 << frame)[1] is expected
+
+    # Not addressed, same low byte only, own message, and an all-zero block.
+    for block, listener in (
+        (blk, _node(2)),
+        (_block(target=0x0201), node),
+        (_block(BLOCKING_BROADCAST_ADDR, source=0x0101), node),
+        (_block(BLOCKING_BROADCAST_ADDR, source=0x0401), node),
+        (Or25ControlBlock.unpack(bytes(32), verify_crc=False)[0], node),
+        (_block(UNINITIALIZED_ADDR), NodeAddresses()),
+    ):
+        assert block.receive_at(listener) == (block, AckState.NONE)
+
+
+def test_uninitialized_receiver_acknowledges_broadcast_from_uninitialized_sender() -> None:
+    blk = _block(UNBLOCKING_BROADCAST_ADDR, source=UNINITIALIZED_ADDR)
+    assert blk.receive_at(NodeAddresses())[1] is AckState.RECEIVED
+
+
+@pytest.mark.parametrize("target", [BLOCKING_BROADCAST_ADDR, UNBLOCKING_BROADCAST_ADDR, 0x0322])
+def test_multiple_receivers_accumulate_and_never_reset(target: int) -> None:
+    outcomes = {
+        AckState.RECEIVED: {},
+        AckState.BUFFER_BLOCKED: {"buffer_blocked": True},
+        AckState.CRC_ERROR: {"frame_err_mask": 1},
+    }
+    for combo in product(outcomes, repeat=3):
+        blk = _block(target, ack=0x4000, reserved=b"\xA5\x5A", arbitration=b"\x01\x02\x03\x04")
+        fwd = blk
+        for pos, state in enumerate(combo, start=1):
+            before = fwd.ack
+            fwd, got = fwd.receive_at(_node(pos, group=0x0322), **outcomes[state])
+            assert got is state
+            assert fwd.ack & before == before
+        assert fwd.ack_state == combo[0] | combo[1] | combo[2]
+        assert fwd.ack & 0x4000  # Unknown bits pass through
+        # Nothing but the acknowledgement changes.
+        assert fwd.pack()[:28] == blk.pack()[:28] and fwd.pack()[30:] == blk.pack()[30:]
+        expected = (
+            DeliveryResult.DELIVERED
+            if set(combo) == {AckState.RECEIVED}
+            else DeliveryResult.FAILED
+        )
+        assert delivery_result(fwd.ack_state) is expected
+
+
+def test_unanswered_message_has_no_receiver() -> None:
+    assert delivery_result(_block().ack_state) is DeliveryResult.NO_RECEIVER
+
+
+# --- Block synchronization ----------------------------------------------------------
+
+
+def test_block_sync_acquisition_and_continuous_blocks() -> None:
+    fsm = Or25BlockSyncFsm()
     blk1, _ = Or25ControlBlock.unpack(bytes.fromhex(VECTOR_C_RX_HEX))
     blk2, _ = Or25ControlBlock.unpack(bytes.fromhex(VECTOR_D_RX_HEX))
-    slices1 = blk1.to_control_slices()
-    slices2 = blk2.to_control_slices()
 
-    # Mid-block startup: trailing FRAME preambles before first BLOCK (0xB) are ignored
-    for _ in range(5):
-        out = fsm.step(frame_locked=True, preamble=PreambleType.FRAME, control_slice=b"\xFF\xFF")
-        assert out is None
+    # Everything before the first BLOCK preamble is ignored.
+    for pre in (FRAME, ALT, None):
+        assert fsm.step(True, pre, b"\xFF\xFF") is None
         assert fsm.state == BlockSyncState.BLOCK_UNLOCKED
 
-    # Feed Block 1 (Frame 0 = BLOCK, Frames 1..14 = FRAME, Frame 15 = ALT)
-    for k, sl in enumerate(slices1):
-        pre = (
-            PreambleType.BLOCK
-            if k == 0
-            else (PreambleType.ALT if k == 15 else PreambleType.FRAME)
-        )
-        out = fsm.step(frame_locked=True, preamble=pre, control_slice=sl)
-        assert out is None
-        assert fsm.state == BlockSyncState.BLOCK_SYNCING
-        assert fsm.frame_index == k
+    for k, sl in enumerate(blk1.to_control_slices()):
+        pre = BLOCK if k == 0 else (ALT if k == 15 else FRAME)
+        assert fsm.step(True, pre, sl) is None
+        assert (fsm.state, fsm.frame_index) == (BlockSyncState.BLOCK_SYNCING, k)
 
-    # Frame 0 of Block 2 (0xB) confirms 16-frame cadence -> emits Block 1 & enters BLOCK_LOCKED
-    out_blk1 = fsm.step(
-        frame_locked=True, preamble=PreambleType.BLOCK, control_slice=slices2[0]
-    )
-    assert out_blk1 == (blk1, True)
-    assert fsm.state == BlockSyncState.BLOCK_LOCKED
-    assert fsm.block_locked is True
-    assert fsm.frame_index == 0
-
-    # Frames 1..14 of Block 2 (inject frame_err on frame 7 to test flywheel err mask)
+    slices2 = blk2.to_control_slices()
+    assert fsm.step(True, BLOCK, slices2[0]) == (blk1, True)
+    assert fsm.block_locked is True and fsm.frame_index == 0
     for k in range(1, 15):
-        out = fsm.step(
-            frame_locked=True,
-            preamble=PreambleType.FRAME,
-            control_slice=slices2[k],
-            frame_err=(k == 7),
-        )
-        assert out is None
-        assert fsm.state == BlockSyncState.BLOCK_LOCKED
-
-    # Frame 15 of Block 2 immediately emits Block 2 while in BLOCK_LOCKED
-    out_blk2 = fsm.step(
-        frame_locked=True, preamble=PreambleType.FRAME, control_slice=slices2[15]
-    )
-    assert out_blk2 == (blk2, True)
-    assert fsm.last_block_frame_err_mask == (1 << 7)
-
-    # Unexpected premature 0xB at expected frame_index == 3 drops to BLOCK_SYNCING & increments block_err_count
-    assert fsm.step(frame_locked=True, preamble=PreambleType.BLOCK, control_slice=b"\x00\x00") is None
-    assert fsm.step(frame_locked=True, preamble=PreambleType.FRAME, control_slice=b"\x00\x00") is None
-    assert fsm.step(frame_locked=True, preamble=PreambleType.FRAME, control_slice=b"\x00\x00") is None
-    assert fsm.step(frame_locked=True, preamble=PreambleType.BLOCK, control_slice=slices1[0]) is None
-    assert fsm.state == BlockSyncState.BLOCK_SYNCING
-    assert fsm.block_locked is False
-    assert fsm.block_err_count == 1
-    assert fsm.frame_index == 0
-
-    # Missing 0xB after 15 frames in BLOCK_SYNCING drops to BLOCK_UNLOCKED
-    for k in range(1, 16):
-        fsm.step(frame_locked=True, preamble=PreambleType.FRAME, control_slice=slices1[k])
-    assert fsm.step(frame_locked=True, preamble=PreambleType.FRAME, control_slice=b"\x00\x00") is None
-    assert fsm.state == BlockSyncState.BLOCK_UNLOCKED
-    assert fsm.align_err_count == 1
-
-    # PHY frame_locked=False immediately forces BLOCK_UNLOCKED from any state
-    fsm.step(frame_locked=True, preamble=PreambleType.BLOCK, control_slice=b"\x00\x00")
-    assert fsm.state == BlockSyncState.BLOCK_SYNCING
-    fsm.step(frame_locked=False, preamble=None, control_slice=b"\x00\x00")
-    assert fsm.state == BlockSyncState.BLOCK_UNLOCKED
+        assert fsm.step(True, FRAME, slices2[k]) is None
+    assert fsm.step(True, FRAME, slices2[15]) == (blk2, True)
+    assert (fsm.align_err_count, fsm.block_err_count, fsm.start_miss_count) == (0, 0, 0)
 
 
-def test_control_defensive_validation_and_resync_branches() -> None:
-    with pytest.raises(ValueError):
-        TxRxStatus(reserved_bits=4)
-    with pytest.raises(ValueError):
-        TxRxStatus(result_code=16)
-    with pytest.raises(ValueError):
-        TxRxStatus(rx_acc_count=16)
-    with pytest.raises(ValueError):
-        TxRxStatus.from_u16(0x1_0000)
-
-    with pytest.raises(Or25ControlError):
-        Or25ControlBlock(0x100, 0, 0, 0, bytes(22))
-    with pytest.raises(Or25ControlError):
-        Or25ControlBlock(0, 0, 0x1_0000, 0, bytes(22))
-    with pytest.raises(Or25ControlError):
-        Or25ControlBlock(0, 0, 0, 0, bytes(22), crc16_override=0x1_0000)
-
+@pytest.mark.parametrize("err_frame", range(16))
+def test_frame_error_mask_is_exact_and_does_not_leak_into_the_next_block(err_frame: int) -> None:
+    # Emission on the SYNCING -> LOCKED path
     fsm = Or25BlockSyncFsm()
-    with pytest.raises(Or25ControlError):
-        fsm.step(frame_locked=True, preamble=PreambleType.BLOCK, control_slice=b"\x00")
+    _feed(fsm, _block(), errs=(err_frame,))
+    fsm.step(True, BLOCK, b"\x00\x00")
+    assert fsm.last_block_frame_err_mask == 1 << err_frame
 
-    # Premature 0xB during BLOCK_SYNCING re-anchors frame_index = 0
-    fsm.step(frame_locked=True, preamble=PreambleType.BLOCK, control_slice=b"\x01\x02")
-    fsm.step(
-        frame_locked=True,
-        preamble=PreambleType.FRAME,
-        control_slice=b"\x03\x04",
-        frame_err=True,
-    )
-    fsm.step(frame_locked=True, preamble=PreambleType.BLOCK, control_slice=b"\x05\x06")
-    assert fsm.state == BlockSyncState.BLOCK_SYNCING
-    assert fsm.frame_index == 0
+    # Emission while LOCKED
+    fsm = _locked_fsm()
+    assert len(_feed(fsm, _block(), errs=(err_frame,))) == 1
+    assert fsm.last_block_frame_err_mask == 1 << err_frame
+    _feed(fsm, _block())
+    assert fsm.last_block_frame_err_mask == 0
+
+
+@pytest.mark.parametrize("missing", range(1, 16))
+def test_unrecognized_preamble_inside_a_block_is_not_a_data_error(missing: int) -> None:
+    fsm = _locked_fsm()
+    out = [
+        fsm.step(True, None if k == missing else (BLOCK if k == 0 else FRAME), sl)
+        for k, sl in enumerate(_block().to_control_slices())
+    ]
+    assert out[15] == (_block(), True)
+    assert fsm.last_block_frame_err_mask == 0
+    assert fsm.block_locked is True
+
+
+def test_super_block_start_keeps_lock_for_known_and_unknown_preambles() -> None:
+    for start, misses in ((ALT, 0), (None, 3)):
+        fsm = _locked_fsm()
+        for idx in range(3 * 64):
+            special = idx % 64 == 0
+            [(blk, crc_ok)] = _feed(fsm, _block(), start=start if special else BLOCK)
+            # An intact block is acknowledged normally, whatever preamble it starts with.
+            mask = fsm.last_block_frame_err_mask
+            assert crc_ok and mask == 0
+            assert blk.receive_at(_node(1), frame_err_mask=mask)[1] is AckState.RECEIVED
+        assert fsm.block_locked is True
+        assert (fsm.block_err_count, fsm.start_miss_count) == (0, misses)
+
+    # ALT also confirms the block period while acquiring.
+    fsm = Or25BlockSyncFsm()
+    _feed(fsm, _block())
+    assert fsm.step(True, ALT, b"\x00\x00") == (_block(), True)
+
+
+@pytest.mark.parametrize("k_miss", [1, 3])
+def test_consecutive_missing_block_starts_drop_lock(k_miss: int) -> None:
+    fsm = _locked_fsm(k_miss=k_miss)
+    for _ in range(k_miss - 1):
+        _feed(fsm, _block(), start=None)
+    assert fsm.block_locked is True
+
+    # A good start clears the miss counter, so the full allowance is available again.
+    _feed(fsm, _block())
+    for _ in range(k_miss - 1):
+        _feed(fsm, _block(), start=None)
+    assert fsm.block_locked is True
+    fsm.step(True, None, b"\x00\x00")
+    assert fsm.state == BlockSyncState.BLOCK_UNLOCKED and fsm.block_locked is False
+    assert fsm.block_err_count == 1
+    assert fsm.start_miss_count == 2 * k_miss - 1
+
+
+def test_miss_counter_default_and_reset_conditions() -> None:
+    def miss(fsm: Or25BlockSyncFsm, count: int) -> bool:
+        for _ in range(count):
+            _feed(fsm, _block(), start=None)
+        return fsm.block_locked
+
+    # The default allowance is two misses in a row.
+    assert miss(_locked_fsm(), 2) is True
+    assert miss(_locked_fsm(), 3) is False
+
+    # ALT clears the counter like BLOCK does.
+    fsm = _locked_fsm()
+    miss(fsm, 2)
+    _feed(fsm, _block(), start=ALT)
+    assert miss(fsm, 2) is True
+
+    # So does losing lock, through frame lock or through an early BLOCK.
+    for early_block in (False, True):
+        fsm = _locked_fsm()
+        miss(fsm, 2)
+        if early_block:
+            _feed(fsm, _block(), start=BLOCK)
+            fsm.step(True, BLOCK, b"\x00\x00")
+        else:
+            fsm.step(False, None, b"\x00\x00")
+        _feed(fsm, _block())
+        _feed(fsm, _block())
+        assert fsm.block_locked is True
+        assert miss(fsm, 2) is True
+
+    # An early BLOCK directly after misses must clear the counter by itself.
+    fsm = _locked_fsm()
+    miss(fsm, 1)
+    fsm.step(True, None, b"\x00\x00")
+    fsm.step(True, BLOCK, _block().to_control_slices()[0])
+    for sl in _block().to_control_slices()[1:]:
+        fsm.step(True, FRAME, sl)
+    fsm.step(True, ALT, b"\x00\x00")
+    for sl in _block().to_control_slices()[1:]:
+        fsm.step(True, FRAME, sl)
+    assert fsm.block_locked is True and miss(fsm, 2) is True
+
+
+@pytest.mark.parametrize("position", range(1, 16))
+def test_alt_preamble_inside_a_locked_block_is_stored(position: int) -> None:
+    fsm = _locked_fsm()
+    out = [
+        fsm.step(True, BLOCK if k == 0 else (ALT if k == position else FRAME), sl)
+        for k, sl in enumerate(_block().to_control_slices())
+    ]
+    assert out == [None] * 15 + [(_block(), True)]
+
+
+def test_wrong_alignment_drops_lock() -> None:
+    # A FRAME preamble at a block start is a definite misalignment.
+    fsm = _locked_fsm()
+    fsm.step(True, FRAME, b"\x00\x00")
+    assert fsm.state == BlockSyncState.BLOCK_UNLOCKED and fsm.block_err_count == 1
+
+    # An early BLOCK re-anchors, and the next complete block is emitted intact.
+    fsm = _locked_fsm()
+    for pre in (BLOCK, FRAME, FRAME):
+        fsm.step(True, pre, b"\xEE\xEE")
+    assert _feed(fsm, _block()) == []
+    assert fsm.state == BlockSyncState.BLOCK_SYNCING and fsm.block_locked is False
+    assert fsm.block_err_count == 1
+    assert fsm.step(True, BLOCK, b"\x00\x00") == (_block(), True)
+
+    # The same while still acquiring counts as an alignment error.
+    fsm = Or25BlockSyncFsm()
+    fsm.step(True, BLOCK, b"\x01\x02")
+    fsm.step(True, FRAME, b"\x03\x04", frame_err=True)
+    fsm.step(True, BLOCK, b"\x05\x06")
+    assert (fsm.state, fsm.frame_index) == (BlockSyncState.BLOCK_SYNCING, 0)
     assert fsm.align_err_count == 1
 
-    # Complete sync into BLOCK_LOCKED, then miss 0xB at expected_idx == 0
-    for _ in range(15):
-        fsm.step(frame_locked=True, preamble=PreambleType.FRAME, control_slice=b"\x00\x00")
-    fsm.step(frame_locked=True, preamble=PreambleType.BLOCK, control_slice=b"\x00\x00")
-    assert fsm.state == BlockSyncState.BLOCK_LOCKED
-    for _ in range(15):
-        fsm.step(frame_locked=True, preamble=PreambleType.FRAME, control_slice=b"\x00\x00")
-    fsm.step(frame_locked=True, preamble=PreambleType.FRAME, control_slice=b"\x00\x00")
-    assert fsm.state == BlockSyncState.BLOCK_UNLOCKED
-    assert fsm.block_err_count == 1
+    for pre in (FRAME, None):
+        fsm = Or25BlockSyncFsm()
+        _feed(fsm, _block())
+        assert fsm.step(True, pre, b"\x00\x00") is None
+        assert fsm.state == BlockSyncState.BLOCK_UNLOCKED and fsm.align_err_count == 1
 
+
+def test_loss_of_frame_lock_clears_state_and_never_splices_blocks() -> None:
+    rng = random.Random(25)
+    for cut in range(16):
+        fsm = _locked_fsm()
+        old = _block(data=rng.randbytes(17)).to_control_slices()
+        for k in range(cut):
+            fsm.step(True, BLOCK if k == 0 else FRAME, old[k])
+        assert fsm.step(False, None, b"\x00\x00") is None
+        assert fsm.state == BlockSyncState.BLOCK_UNLOCKED
+        assert fsm.block_locked is False and fsm.frame_index == 0
+
+        new = _block(data=rng.randbytes(17))
+        for k in range(cut, 16):  # Tail of a block after re-lock
+            assert fsm.step(True, FRAME, b"\xAA\xAA") is None
+        assert _feed(fsm, new) == []
+        assert fsm.step(True, BLOCK, b"\x00\x00") == (new, True)
+
+
+def test_block_sync_argument_validation() -> None:
+    with pytest.raises(ValueError):
+        Or25BlockSyncFsm(k_miss=0)
+    with pytest.raises(Or25ControlError):
+        Or25BlockSyncFsm().step(True, BLOCK, b"\x00")
+
+
+# --- Model against YAML -------------------------------------------------------------
+
+
+def test_control_model_matches_yaml() -> None:
+    spec = load_frame_format_spec()["control_block"]
+
+    # Mark one field at a time with 0xFF bytes and see where it lands on the wire.
+    base = {"target_addr": 0, "source_addr": 0, "msg_type": 0, "data": bytes(17)}
+    base |= {"arbitration": bytes(4), "ack": 0, "reserved": bytes(2), "crc_override": 0}
+    names = []
+    for entry in spec["fields"]:
+        name = "crc_override" if entry["name"] == "crc" else entry["name"]
+        low, high = entry["byte_range"]
+        size = high - low + 1
+        is_bytes = isinstance(base[name], bytes)
+        value = b"\xFF" * size if is_bytes else (1 << (8 * size)) - 1
+        raw = Or25ControlBlock(**(base | {name: value})).pack()
+        assert [i for i, byte in enumerate(raw) if byte] == list(range(low, high + 1))
+        names.append(name)
+    assert sorted(names) == sorted(base)
+
+    assert spec["message_types"] == {m.name: m.value for m in ControlMsgType}
+    assert [(*e["range"], AddressClass(e["use"])) for e in spec["address_map"]] == list(ADDRESS_MAP)
+
+    wire = spec["assumed_wire_profile"]
+    first, last = wire["crc_covered_byte_range"]
+    assert ASSUMED_WIRE_PROFILE == ControlWireProfile(
+        crc=Crc16Params(
+            wire["crc_poly"],
+            wire["crc_init"],
+            wire["crc_refin"],
+            wire["crc_refout"],
+            wire["crc_xorout"],
+        ),
+        crc_first_byte=first,
+        crc_last_byte=last,
+        ack_received_mask=wire["ack_received_mask"],
+        ack_buffer_blocked_mask=wire["ack_buffer_blocked_mask"],
+        ack_crc_error_mask=wire["ack_crc_error_mask"],
+    )
