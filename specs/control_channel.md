@@ -2,7 +2,7 @@
 # OpenRing25 Control Channel Specification (`or25_ctrl`)
 
 **Document ID:** `OR25-SPEC-CTRL-001`  
-**Revision:** `2.1.0`  
+**Revision:** `2.2.0`  
 **Status:** Receive path specified. Transmit path blocked, see section 8.  
 
 Revision `2.0.0` replaces the OpenRing25 control block of revision `1.0.0` with the published MOST25 control message. The two layouts are not compatible.
@@ -30,7 +30,7 @@ $$\text{block}[2k] = \text{Frame}[k].\text{Byte}[61], \qquad \text{block}[2k + 1
 | Block duration at 44.1 kHz | $362.81\ \mu\text{s}$ | `SOURCED` `BOOK` Fig. 5.12, p. 100 |
 | Block duration at 48 kHz | $333.33\ \mu\text{s}$ | `DERIVED` |
 | Blocks per super block | `64` | `SOURCED` `US8154989` Fig. 8 (preamble 810) |
-| Blocks usable for messages | `62` of `64`; two carry network administration data | `SOURCED` `BOOK` p. 103 |
+| Blocks usable for messages | `62` of `64`; two distribute the channel allocation table around the ring | `SOURCED` `BOOK` p. 103; `SPEC25` p. 119 and 215 |
 | Message rate at 44.1 kHz | about $2670$ per second | `SOURCED` `BOOK` Eq. 5.4, p. 103 |
 | Message rate at 48 kHz | $62/64 \times 48000/16 = 2906.25$ per second | `DERIVED` |
 | Position and layout of the two administration blocks | Unknown | `ASSUMED` |
@@ -125,6 +125,8 @@ The link layer carries `data` as 17 opaque bytes. Host software may split it as 
 | `TelLen` | 4 bits | Number of bytes in this telegram; always 12 for `TelID` 1 and 2 | `SOURCED` `BOOK` Fig. 5.11 and p. 103 |
 | `Data` | 12 bytes | Parameters. In segmented messages the first byte is a counter. | `SOURCED` `BOOK` Fig. 5.11 and p. 103 |
 
+Parameters inside `Data` are sent MSB first (`SOURCED` `SPEC25` p. 46). This is a rule for applications. It fits big-endian addresses and CRC, but does not prove them, and it says nothing about the bit order on the fibre.
+
 ---
 
 ## 5. CRC
@@ -183,7 +185,8 @@ Addresses are 16 bits. The four uppermost bits are not in use (`SOURCED` `BOOK` 
 
 | Range | Use | Accepted by an OpenRing25 receiver when | Source |
 | :--- | :--- | :--- | :--- |
-| `0x0000..0x000F` | Internal communication within a node | Never | `SOURCED` `BOOK` Table 5.7, p. 109 |
+| `0x0000` | Internal communication. On newer rings also messages between controllers, for example to release a blocking broadcast (section 8). | Never | `SOURCED` `BOOK` Table 5.7, p. 109; `SPEC30` Table 3-17, p. 176 |
+| `0x0001..0x000F` | Internal communication within a node | Never | `SOURCED` `BOOK` Table 5.7, p. 109 |
 | `0x0010..0x00FF` | Static addresses | It equals the logical address | `SOURCED` `BOOK` Table 5.7, p. 109 |
 | `0x0100..0x013F` | Dynamic logical addresses, `0x0100 + POS` | It equals the logical address | `SOURCED` `BOOK` Table 5.7, p. 109 and 110 |
 | `0x0140..0x02FF` | Static logical addresses | It equals the logical address | `SOURCED` `BOOK` Table 5.7, p. 109 |
@@ -204,7 +207,7 @@ The source column covers the ranges and their use. The "accepted when" column is
 
 * The TimingMaster has node position 0. A ring has at most 64 nodes (`SOURCED` `BOOK` p. 110).
 * The default group address is `0x0300 + FBlockID` of the node's main function block (`SOURCED` `BOOK` p. 111).
-* An all-zero block has target address `0x0000`, so no node acknowledges it.
+* An all-zero block has target address `0x0000`, so no node acknowledges it. The reverse does not hold: a block to `0x0000` can be a real message between controllers. A receiver must not take the address alone as a sign of an idle block, and a sniffer reports such a block like any other.
 
 ---
 
@@ -216,9 +219,10 @@ Published behaviour:
 | :--- | :--- |
 | Channel access uses CSMA on the first four bytes of the block | `SOURCED` `BOOK` p. 100 |
 | Access is fair under high load, because priority does not depend on ring position | `SOURCED` `BOOK` p. 100 |
-| After a successful message, a node pauses for two messages | `SOURCED` `BOOK` p. 104 |
+| After a successful message, a node pauses for two messages. One node can therefore use at most every third block, 890 messages per second at 44.1 kHz. | `SOURCED` `BOOK` p. 104; `SPEC25` p. 215 |
 | A failed message is repeated a configurable number of times, after a configurable delay | `SOURCED` `BOOK` p. 102 and 103 |
 | A blocking broadcast delays all other control messages until every node has acknowledged it | `SOURCED` `BOOK` p. 111; `SPEC25` p. 118 |
+| The sender of a blocking broadcast ends the block with a "free-up" message to address `0x0000`, which controllers do not pass to the application. Only the specification for newer rings states this, so it is likely but not proven for MOST25. | `SOURCED` `SPEC30` p. 176 |
 | Each message has a priority from `0x00` (lowest) to `0x0F`. Where it sits in the arbitration bytes is not stated. | `SOURCED` `SPEC25` p. 175 |
 | The delay between retries must be the same in all nodes of a ring | `SOURCED` `SPEC25` p. 116 |
 
@@ -227,6 +231,7 @@ The following must be known before a node can send a control message to real dev
 1. The encoding of the arbitration bytes, and how to recognise a free block.
 2. The CRC parameters and the acknowledgement bits.
 3. How the TimingMaster forwards a block that arrives after its own block boundary, and who removes a finished message.
+4. The content of the free-up message. Without it, a node that sends a blocking broadcast could stop the control channel for all others.
 
 This revision defines no substitute for them. The priority, preemption and acceptance-count rules of revision `1.0.0` are withdrawn. A node passes blocks that it does not acknowledge through unchanged.
 

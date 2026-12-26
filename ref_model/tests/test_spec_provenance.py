@@ -22,8 +22,8 @@ SOURCE_IDS = set(
 MARKDOWN_SPECS = sorted(p.name for p in SPECS_DIR.glob("*.md") if p.name != "SOURCES.md")
 
 
-# A place in a source: page, table, figure, equation or patent reference numeral.
-LOCATOR = r"(?:p\. \d|(?:TX |RX )?[Tt]able|Figs?\. \d|Eq\. \d|\(\w+(?: \w+)? \d{3}\))"
+# A place in a source: page, table, figure, equation, drawing code or patent numeral.
+LOCATOR = r"(?:p\. \d|(?:TX |RX )?[Tt]able|Figs?\. \d|Eq\. \d|drawing MOST-CON-\d|\(\w+(?: \w+)? \d{3}\))"
 
 
 def _leaves(node: Any, path: tuple[str, ...] = ()) -> Iterator[tuple[str, ...]]:

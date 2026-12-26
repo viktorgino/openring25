@@ -16,7 +16,7 @@ Do **not** start Phase `N+1` until Phase `N` passes all applicable gates in `or2
 * Enable GitHub Actions workflow running all gates on every PR.
 
 ## Phase 1: Clean-Room Spec Distillation & Golden Model
-* Author `specs/phy_layer.md`, `specs/frame_format.yaml`, `specs/control_channel.md`, and `specs/clocking_cdr.md`.
+* Author `specs/phy_layer.md`, `specs/frame_format.yaml`, `specs/control_channel.md`, and `specs/clocking_cdr.md`. `specs/packet_channel.md` holds published facts only and is not implemented in the model.
 * Implement `ref_model/or25_ref`: biphase-mark codec, preamble generator/detector, 512-bit frame packer/unpacker, 16-frame control block assembler, parity/CRC calculators.
 * Pass Python Golden Model Gate with `>= 95%` coverage including bit-error and jitter-injection tests.
 

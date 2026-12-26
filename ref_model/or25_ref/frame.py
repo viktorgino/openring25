@@ -25,6 +25,7 @@ SHARED_PAYLOAD_QUADLETS: int = 15
 CONTROL_SLICE_BYTES: int = 2
 BD_MIN: int = 6
 BD_MAX: int = 15
+BD_STARTUP: int = 4  # Sent until the ring is closed, phy_layer.md section 6.4
 
 
 class Or25FrameError(ValueError):
@@ -33,6 +34,19 @@ class Or25FrameError(ValueError):
 
 class Or25ParityError(Or25FrameError):
     """Raised when verify_parity=True and frame even parity fails."""
+
+
+def _check_boundary_descriptor(bd: int) -> None:
+    """Reject values that do not fit the 4-bit field. BD 0..5 is legal: the ring is open."""
+    if isinstance(bd, bool) or not (0 <= bd <= BD_MAX):
+        raise Or25FrameError(f"boundary_descriptor must be in [0, {BD_MAX}], got {bd!r}")
+
+
+def _split_payload(bd: int, shared: bytes) -> dict[str, bytes]:
+    """Divide Bytes 1..60 into the payload fields of Or25Frame."""
+    if bd < BD_MIN:
+        return {"sync_payload": b"", "async_payload": b"", "unsplit_payload": shared}
+    return {"sync_payload": shared[: 4 * bd], "async_payload": shared[4 * bd :]}
 
 
 @dataclass(frozen=True)
@@ -84,12 +98,7 @@ def compute_frame_parity(
     status_7bit: int,
 ) -> int:
     """Compute even parity over all 507 non-preamble data/status bits (wire_bits 4..510)."""
-    if isinstance(boundary_descriptor, bool) or not (
-        BD_MIN <= boundary_descriptor <= BD_MAX
-    ):
-        raise Or25FrameError(
-            f"boundary_descriptor must be in [{BD_MIN}, {BD_MAX}], got {boundary_descriptor!r}"
-        )
+    _check_boundary_descriptor(boundary_descriptor)
     if (
         len(shared_payload_60) != SHARED_PAYLOAD_BYTES
         or len(control_slice_2) != CONTROL_SLICE_BYTES
@@ -112,7 +121,11 @@ def compute_frame_parity(
 
 @dataclass(frozen=True)
 class Or25Frame:
-    """Complete 64-byte / 1024-UI OpenRing25 physical and link frame."""
+    """Complete 64-byte / 1024-UI OpenRing25 physical and link frame.
+
+    With a boundary descriptor of 0..5 the ring is not closed and Bytes 1..60 have no
+    division: they are in unsplit_payload, and sync_payload and async_payload are empty.
+    """
 
     preamble: PreambleType
     boundary_descriptor: int
@@ -120,6 +133,7 @@ class Or25Frame:
     async_payload: bytes
     control_slice: bytes
     status: FrameControlStatus = field(default_factory=FrameControlStatus)
+    unsplit_payload: bytes = b""
 
     def __post_init__(self) -> None:
         try:
@@ -130,22 +144,17 @@ class Or25Frame:
             ) from exc
         object.__setattr__(self, "preamble", ptype)
 
-        if isinstance(self.boundary_descriptor, bool) or not (
-            BD_MIN <= self.boundary_descriptor <= BD_MAX
-        ):
+        _check_boundary_descriptor(self.boundary_descriptor)
+        lengths = (len(self.sync_payload), len(self.async_payload), len(self.unsplit_payload))
+        if self.boundary_valid:
+            sync_len = 4 * self.boundary_descriptor
+            expected = (sync_len, SHARED_PAYLOAD_BYTES - sync_len, 0)
+        else:
+            expected = (0, 0, SHARED_PAYLOAD_BYTES)
+        if lengths != expected:
             raise Or25FrameError(
-                f"boundary_descriptor must be in [{BD_MIN}, {BD_MAX}], got {self.boundary_descriptor!r}"
-            )
-
-        expected_sync = 4 * self.boundary_descriptor
-        expected_async = 4 * (SHARED_PAYLOAD_QUADLETS - self.boundary_descriptor)
-        if (
-            len(self.sync_payload) != expected_sync
-            or len(self.async_payload) != expected_async
-        ):
-            raise Or25FrameError(
-                f"Payload lengths ({len(self.sync_payload)}B sync, {len(self.async_payload)}B async) "
-                f"do not match BD={self.boundary_descriptor} ({expected_sync}B sync, {expected_async}B async)"
+                f"Payload lengths {lengths} (sync, async, unsplit) do not match "
+                f"BD={self.boundary_descriptor}, expected {expected}"
             )
 
         if len(self.control_slice) != CONTROL_SLICE_BYTES:
@@ -154,9 +163,18 @@ class Or25Frame:
             )
 
     @property
+    def boundary_valid(self) -> bool:
+        """True if the boundary descriptor of this one frame is valid.
+
+        This alone does not mean that the ring is closed. That also needs a stable lock and
+        a frame without errors, see phy_layer.md section 6.4.
+        """
+        return self.boundary_descriptor >= BD_MIN
+
+    @property
     def shared_payload(self) -> bytes:
-        """Concatenated 60-byte shared payload (sync_payload + async_payload)."""
-        return bytes(self.sync_payload) + bytes(self.async_payload)
+        """The 60 payload bytes (Bytes 1..60), whether divided or not."""
+        return bytes(self.sync_payload) + bytes(self.async_payload) + bytes(self.unsplit_payload)
 
     @property
     def frame_parity(self) -> int:
@@ -197,11 +215,6 @@ class Or25Frame:
             ) from exc
 
         bd = raw_64[0] & 0x0F
-        if not (BD_MIN <= bd <= BD_MAX):
-            raise Or25FrameError(
-                f"Invalid boundary_descriptor={bd} outside [{BD_MIN}, {BD_MAX}]"
-            )
-
         shared = bytes(raw_64[1:61])
         ctrl = bytes(raw_64[61:63])
         status_u7 = (raw_64[63] >> 1) & 0x7F
@@ -212,12 +225,10 @@ class Or25Frame:
                 f"Logical frame parity error: expected {expected_parity}, got {rx_parity}"
             )
 
-        sync_len = 4 * bd
         return cls(
             preamble=ptype,
             boundary_descriptor=bd,
-            sync_payload=shared[:sync_len],
-            async_payload=shared[sync_len:],
+            **_split_payload(bd, shared),
             control_slice=ctrl,
             status=FrameControlStatus.from_u7(status_u7),
         )
@@ -250,10 +261,6 @@ class Or25Frame:
 
         bd_bits, p = bmc_decode_uis(uis_1024[8:16], prev_ui=uis_1024[7])
         bd = (bd_bits[0] << 3) | (bd_bits[1] << 2) | (bd_bits[2] << 1) | bd_bits[3]
-        if not (BD_MIN <= bd <= BD_MAX):
-            raise Or25FrameError(
-                f"Decoded boundary_descriptor={bd} outside [{BD_MIN}, {BD_MAX}]"
-            )
 
         tail_bytes, end_prev = bmc_decode_bytes(uis_1024[16:1024], prev_ui=p)
         shared = tail_bytes[:60]
@@ -268,12 +275,10 @@ class Or25Frame:
                 f"Physical frame parity error: expected {expected_parity}, got {rx_parity}"
             )
 
-        sync_len = 4 * bd
         frame = cls(
             preamble=ptype,
             boundary_descriptor=bd,
-            sync_payload=shared[:sync_len],
-            async_payload=shared[sync_len:],
+            **_split_payload(bd, shared),
             control_slice=ctrl,
             status=FrameControlStatus.from_u7(status_u7),
         )

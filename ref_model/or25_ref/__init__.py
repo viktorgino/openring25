@@ -51,6 +51,7 @@ from .control import (
 from .frame import (
     BD_MAX,
     BD_MIN,
+    BD_STARTUP,
     CONTROL_SLICE_BYTES,
     FRAME_BITS,
     FRAME_BYTES,
@@ -70,6 +71,7 @@ __all__ = [
     "ASSUMED_WIRE_PROFILE",
     "BD_MAX",
     "BD_MIN",
+    "BD_STARTUP",
     "BLOCKING_BROADCAST_ADDR",
     "CONTROL_BLOCK_BYTES",
     "CONTROL_BLOCK_FRAMES",

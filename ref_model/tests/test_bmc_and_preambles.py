@@ -202,12 +202,15 @@ def test_preambles_are_strictly_comma_free_across_16_frame_stream() -> None:
             ptype = PreambleType.ALT
         else:
             ptype = PreambleType.FRAME
-        bd = 6 + (idx % 10)
+        bd = idx  # Every value, including the invalid ones a ring sends at start-up
+        payload = rng.randbytes(60)
+        split = 4 * bd if bd >= 6 else 0
         frame = Or25Frame(
             preamble=ptype,
             boundary_descriptor=bd,
-            sync_payload=rng.randbytes(4 * bd),
-            async_payload=rng.randbytes(4 * (15 - bd)),
+            sync_payload=payload[:split],
+            async_payload=payload[split:] if bd >= 6 else b"",
+            unsplit_payload=b"" if bd >= 6 else payload,
             control_slice=rng.randbytes(2),
         )
         f_uis, prev_ui = frame.encode_uis(prev_ui=prev_ui)

@@ -9,6 +9,7 @@ import pytest
 from or25_ref import (
     BD_MAX,
     BD_MIN,
+    BD_STARTUP,
     FrameControlStatus,
     Or25BmcViolationError,
     Or25Frame,
@@ -104,6 +105,57 @@ def test_all_valid_boundary_descriptors_6_through_15() -> None:
             assert dec_end == prev_ui
 
 
+def _unsplit_frame(bd: int, rng: random.Random, **kwargs) -> Or25Frame:
+    return Or25Frame(
+        preamble=PreambleType.FRAME,
+        boundary_descriptor=bd,
+        sync_payload=b"",
+        async_payload=b"",
+        control_slice=rng.randbytes(2),
+        status=FrameControlStatus.from_u7(rng.randrange(0, 128)),
+        unsplit_payload=rng.randbytes(60),
+        **kwargs,
+    )
+
+
+def test_boundary_constants_match_yaml() -> None:
+    bd_spec = load_frame_format_spec()["boundary_descriptor"]
+    assert (bd_spec["valid_min"], bd_spec["valid_max"]) == (BD_MIN, BD_MAX)
+    assert bd_spec["startup_value"] == BD_STARTUP == 4
+    assert bd_spec["invalid_reserved_range"] == [0, BD_MIN - 1]
+    assert bd_spec["receiver_accepted_range"] == [0, BD_MAX]
+
+
+@pytest.mark.parametrize("bd", range(BD_MIN))
+def test_frames_of_a_ring_that_is_not_closed_are_received_without_a_split(bd: int) -> None:
+    frame = _unsplit_frame(bd, random.Random(bd))
+    assert not frame.boundary_valid
+    assert frame.sync_payload == frame.async_payload == b""
+    assert frame.shared_payload == frame.unsplit_payload
+    raw_64 = frame.to_logical_bytes()
+    assert len(raw_64) == 64
+    assert raw_64[1:61] == frame.unsplit_payload
+    assert Or25Frame.from_logical_bytes(raw_64) == frame
+
+    for prev_ui in (0, 1):
+        uis, end_prev = frame.encode_uis(prev_ui=prev_ui)
+        assert sum(uis) == 512
+        assert end_prev == prev_ui
+        assert Or25Frame.decode_uis(uis, prev_ui=prev_ui) == (frame, True, prev_ui)
+
+    # A single wrong bit is still a parity error, not a frame error
+    corrupted = bytearray(raw_64)
+    corrupted[30] ^= 0x10
+    with pytest.raises(Or25ParityError):
+        Or25Frame.from_logical_bytes(bytes(corrupted))
+
+
+def test_startup_boundary_descriptor_on_the_wire() -> None:
+    uis, _ = _unsplit_frame(BD_STARTUP, random.Random(4)).encode_uis(prev_ui=0)
+    # Wire bits 4 to 7, sent MSB first (ASSUMED). LSB first would give 0, 0, 1, 0.
+    assert [uis[2 * i] ^ uis[2 * i + 1] for i in range(4, 8)] == [0, 1, 0, 0]
+
+
 def test_frame_control_status_bitfield_roundtrips_and_bounds() -> None:
     for val in range(128):
         st = FrameControlStatus.from_u7(val)
@@ -124,14 +176,31 @@ def test_frame_control_status_bitfield_roundtrips_and_bounds() -> None:
 
 
 def test_frame_validation_rejects_invalid_bd_and_lengths() -> None:
-    for bad_bd in (-1, 0, 1, 5, 16):
+    for bad_bd in (-1, 16, True):
+        for payload in ({"sync_payload": bytes(60)}, {"unsplit_payload": bytes(60)}):
+            with pytest.raises(Or25FrameError):
+                Or25Frame(
+                    preamble=PreambleType.BLOCK,
+                    boundary_descriptor=bad_bd,
+                    control_slice=b"\x00\x00",
+                    **{"sync_payload": b"", "async_payload": b""} | payload,
+                )
+
+    # BD 0 to 5 define no split, so a split payload is an error, and the other way round
+    for bd, sync, async_, unsplit in [
+        (0, 0, 60, 0),
+        (1, 4, 56, 0),
+        (5, 20, 40, 0),
+        (4, 0, 0, 59),
+        (4, 0, 0, 0),
+        (4, 0, 1, 60),
+        (6, 0, 0, 60),
+        (6, 24, 36, 60),
+    ]:
         with pytest.raises(Or25FrameError):
             Or25Frame(
-                preamble=PreambleType.BLOCK,
-                boundary_descriptor=bad_bd,
-                sync_payload=bytes(max(0, 4 * min(15, bad_bd))),
-                async_payload=bytes(max(0, 60 - 4 * min(15, bad_bd))),
-                control_slice=b"\x00\x00",
+                PreambleType.BLOCK, bd, bytes(sync), bytes(async_), b"\x00\x00",
+                unsplit_payload=bytes(unsplit),
             )
 
     # Mismatched sync/async lengths for BD=8 (expects 32B sync, 28B async)
@@ -154,16 +223,14 @@ def test_frame_validation_rejects_invalid_bd_and_lengths() -> None:
             control_slice=b"\x00",
         )
 
-    # Invalid logical byte buffer lengths, preamble nibbles, and BD nibbles
+    # Invalid logical byte buffer lengths and preamble nibbles
     with pytest.raises(Or25FrameError):
         Or25Frame.from_logical_bytes(bytes(63))
     with pytest.raises(Or25PreambleError):
         Or25Frame.from_logical_bytes(bytes([0x98]) + bytes(63), verify_parity=False)
-    with pytest.raises(Or25FrameError):
-        Or25Frame.from_logical_bytes(bytes([0xB5]) + bytes(63), verify_parity=False)
 
     with pytest.raises(Or25FrameError):
-        compute_frame_parity(5, bytes(60), bytes(2), 0)
+        compute_frame_parity(16, bytes(60), bytes(2), 0)
     with pytest.raises(Or25FrameError):
         compute_frame_parity(8, bytes(59), bytes(2), 0)
     with pytest.raises(ValueError):
@@ -172,13 +239,6 @@ def test_frame_validation_rejects_invalid_bd_and_lengths() -> None:
         Or25Frame(0x9, 8, bytes(32), bytes(28), b"\x00\x00")  # type: ignore[arg-type]
     with pytest.raises(Or25FrameError):
         Or25Frame.decode_uis([0] * 100, prev_ui=0)
-
-    # Wire frame with valid preamble + valid BMC encoding of invalid BD=5
-    pre_wf, p = encode_preamble(PreambleType.BLOCK, prev_ui=0)
-    bad_bd_uis, p = bmc_encode_bits([0, 1, 0, 1], prev_ui=p)
-    tail_uis, _ = bmc_encode_bits([0] * (63 * 8), prev_ui=p)
-    with pytest.raises(Or25FrameError):
-        Or25Frame.decode_uis(list(pre_wf) + bad_bd_uis + tail_uis, prev_ui=0)
 
 
 def test_logical_and_wire_bit_error_injection_detection() -> None:
@@ -194,11 +254,9 @@ def test_logical_and_wire_bit_error_injection_detection() -> None:
     raw_64 = bytearray(frame.to_logical_bytes())
 
     # 1. Single-bit logical flips across BD, payload, control, status, and parity bit
-    for byte_idx, bit_idx in [(0, 0), (1, 7), (35, 3), (61, 4), (63, 7), (63, 0)]:
+    for byte_idx, bit_idx in [(0, 0), (0, 3), (1, 7), (35, 3), (61, 4), (63, 7), (63, 0)]:
         corrupted = bytearray(raw_64)
         corrupted[byte_idx] ^= 1 << bit_idx
-        if byte_idx == 0 and (corrupted[0] & 0x0F) < 6:
-            continue
         with pytest.raises(Or25ParityError):
             Or25Frame.from_logical_bytes(bytes(corrupted), verify_parity=True)
         # With verify_parity=False, unpacking succeeds for diagnostics

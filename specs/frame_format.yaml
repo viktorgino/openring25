@@ -3,7 +3,7 @@
 # Compatible with the MOST25 physical and link layers.
 
 schema_id: "openring25.frame_format.v1"
-version: "2.0.0"
+version: "2.1.0"
 title: "OpenRing25 512-Bit Frame Format Specification"
 compatibility: "compatible with the MOST25 physical and link layers"
 
@@ -116,6 +116,8 @@ boundary_descriptor:
   valid_min: 6
   valid_max: 15
   invalid_reserved_range: [0, 5]
+  startup_value: 0x04
+  receiver_accepted_range: [0, 15]
   formulas:
     sync_quadlets: "BD"
     sync_bytes: "4 * BD"
@@ -154,7 +156,7 @@ frame_layout:
     wire_ui_range: [8, 15]
     width_bits: 4
     line_coding: "BMC"
-    description: "4-bit Boundary Descriptor (BD in 6..15) partitioning Bytes 1..60 into sync and async quadlets."
+    description: "4-bit Boundary Descriptor. BD 6..15 partitions Bytes 1..60 into sync and async quadlets. BD 0..5 means that the ring is not closed: there is no partition, but the frame is still received. See phy_layer.md section 6.4."
 
   - name: "shared_payload"
     byte_range: [1, 60]
@@ -201,7 +203,7 @@ frame_layout:
         byte_bit: 7
         status_bit: 6
         wire_bit: 504
-        description: "1 = Upstream / Timing Master confirms ring PLL and frame lock; 0 = unlocked."
+        description: "1 = Upstream / Timing Master confirms ring PLL and frame lock; 0 = unlocked. Not a sign that the ring is closed: MOST25 shows that with the boundary descriptor."
       - name: "net_active"
         byte_bit: 6
         status_bit: 5
@@ -369,7 +371,9 @@ provenance:
   preambles.OR25_PREAMBLE_FRAME.ui_after_prev_1_hex: { status: DERIVED }
   boundary_descriptor: { status: SOURCED, source: "BOOK Table 5.1, p. 87 and Eq. 5.1, p. 88 to 89; SPEC25 p. 110" }
   boundary_descriptor.bit_range_msb_lsb: { status: ASSUMED, note: "Follows from bit_serialization_order." }
-  boundary_descriptor.invalid_reserved_range: { status: DERIVED }
+  boundary_descriptor.invalid_reserved_range: { status: SOURCED, source: "SPEC25 p. 123", note: "SPEC25 p. 110 also describes a count of 0 as 15 quadlets of packet data, but allows only 6 to 15." }
+  boundary_descriptor.startup_value: { status: SOURCED, source: "SPEC25 p. 123" }
+  boundary_descriptor.receiver_accepted_range: { status: ORIGINAL, note: "SPEC25 requires slaves to read invalid values. Only 0x04 is known to be sent." }
   frame_layout: { status: SOURCED, source: "BOOK Table 5.1, p. 87; SPEC25 Table 3-1, p. 108", note: "Positions and sizes. wire_ui_range is DERIVED." }
   frame_layout.preamble_slot.bit_range_msb_lsb: { status: ASSUMED, note: "Follows from bit_serialization_order." }
   frame_layout.boundary_descriptor.bit_range_msb_lsb: { status: ASSUMED, note: "Follows from bit_serialization_order." }
@@ -378,7 +382,7 @@ provenance:
   frame_layout.preamble_slot.line_coding: { status: DERIVED, note: "From the preamble waveforms." }
   frame_layout.preamble_slot.description: { status: DERIVED, note: "From the preamble waveforms." }
   frame_layout.control_slice.subfields: { status: SOURCED, source: "BOOK Fig. 5.12, p. 100" }
-  frame_layout.frame_control_status.bitfields: { status: CONFLICT, source: "US8154989 (trailer field 840)", note: "Published fields: 6-bit position delay, then a bundle bit. The BOOK does not name the fields. In OCT25 Fig. 3-2, wire bit 504 was set in frames that had gone round the ring." }
+  frame_layout.frame_control_status.bitfields: { status: CONFLICT, source: "US8154989 (trailer field 840)", note: "Published fields: 6-bit position delay, then a bundle bit. The BOOK does not name the fields. In OCT25 Fig. 3-2, wire bit 504 was set in frames that had gone round the ring. MOST25 has no System Lock flag (SPEC25 p. 14), so ring_lock has no published basis." }
   frame_layout.frame_parity.description: { status: ASSUMED, note: "The sense is DERIVED, the coverage of the boundary descriptor is not confirmed." }
   parity: { status: DERIVED, note: "From OCT25 Fig. 3-2, see phy_layer.md section 5.3." }
   parity.covered_data_wire_bits: { status: ASSUMED, note: "Coverage of the boundary descriptor is not confirmed." }

@@ -245,6 +245,72 @@ def test_cdr_locks_from_every_starting_phase_at_the_receiver_limits(
         assert cdr.jog_count <= 1
 
 
+def test_ring_start_up_is_received_from_the_first_locked_frame() -> None:
+    """The boundary descriptor is 0x04 until the ring closes, then valid."""
+    rng = random.Random(4)
+    uis = [0]  # The line is dark before the ring starts
+    prev_ui = 0
+    blocks = [Or25ControlBlock(0x0101, 0x0100, 0, rng.randbytes(17)) for _ in range(4)]
+    frames = []
+    for k in range(64):
+        closed = k >= 40
+        payload = rng.randbytes(60)
+        frames.append(
+            Or25Frame(
+                preamble=PreambleType.BLOCK if k % 16 == 0 else PreambleType.FRAME,
+                boundary_descriptor=10 if closed else 4,
+                sync_payload=payload[:40] if closed else b"",
+                async_payload=payload[40:] if closed else b"",
+                control_slice=blocks[k // 16].to_control_slices()[k % 16],
+                unsplit_payload=b"" if closed else payload,
+            )
+        )
+        f_uis, prev_ui = frames[-1].encode_uis(prev_ui=prev_ui)
+        uis += f_uis
+
+    outs = Or25FrameLockFsm().push_uis(uis)
+    assert len(outs) == 61  # Three frames confirm the lock
+    assert all(o.preamble_ok and o.bmc_ok and o.parity_ok for o in outs)
+    assert [o.frame for o in outs] == frames[3:]
+
+    bsync = Or25BlockSyncFsm()
+    results = [
+        bsync.step(o.frame_locked, o.preamble_type, o.frame.control_slice) for o in outs
+    ]
+    # Block 0 began before the lock. Blocks 1 and 2 arrive while the ring is not closed.
+    assert [r for r in results if r is not None] == [(b, True) for b in blocks[1:]]
+
+
+@pytest.mark.parametrize(("sent", "read"), [(4, 6), (4, 12), (8, 0), (9, 1), (12, 4)])
+def test_bit_error_in_the_boundary_descriptor_is_reported_and_keeps_lock(
+    sent: int, read: int
+) -> None:
+    payload = bytes(60)
+    split = 4 * sent if sent >= 6 else 0
+    frame = Or25Frame(
+        preamble=PreambleType.FRAME,
+        boundary_descriptor=sent,
+        sync_payload=payload[:split],
+        async_payload=payload[split:] if split else b"",
+        control_slice=b"\x12\x34",
+        unsplit_payload=b"" if split else payload,
+    )
+    uis = [0]
+    for k in range(8):
+        f_uis, _ = frame.encode_uis(prev_ui=0)
+        if k == 5:
+            # One wrong data bit: every level after the middle of that bit is inverted
+            bit = 4 + (3 - (sent ^ read).bit_length() + 1)
+            f_uis = [u ^ (i > 2 * bit) for i, u in enumerate(f_uis)]
+        uis += f_uis if uis[-1] == 0 else [1 - u for u in f_uis]
+
+    outs = Or25FrameLockFsm().push_uis(uis)
+    assert len(outs) == 5
+    assert all(o.frame_locked and o.preamble_ok and o.bmc_ok for o in outs)
+    assert [o.parity_ok for o in outs] == [True, True, False, True, True]
+    assert [o.frame.boundary_descriptor for o in outs] == [sent, sent, read, sent, sent]
+
+
 def test_cdr_wrong_phase_detector_ignores_valid_data_and_loss_of_signal() -> None:
     for payload in ("random", "zeros", "ones"):
         uis = _short_stream(payload)

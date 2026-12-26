@@ -2,7 +2,7 @@
 # OpenRing25 Physical Layer Specification (`or25_phy`)
 
 **Document ID:** `OR25-SPEC-PHY-001`  
-**Revision:** `1.2.0`  
+**Revision:** `1.3.0`  
 **Status:** Baseline Clean-Room Specification  
 
 ## 1. Scope and Compatibility
@@ -27,6 +27,11 @@ OpenRing25 operates over 1 mm core step-index Polymethyl-Methacrylate (PMMA) Pla
 | Spectral Width (RMS) | $\sigma_\lambda$ | — | — | 17 | nm | For emitters with any other spectrum | `SOURCED` `OPHY25A` p. 7 |
 | Fiber Core / Cladding Diameter | $d_{\text{core}} / d_{\text{clad}}$ | — | 980 / 1000 | — | $\mu\text{m}$ | Step-index PMMA POF (2.2 mm jacket) | `SOURCED` `BOOK` p. 125 (diameters), `ASSUMED` (jacket) |
 | Numerical Aperture | $\text{NA}$ | 0.47 | 0.50 | 0.53 | — | Acceptance cone half-angle $\approx 30^\circ$ | `SOURCED` `BOOK` p. 123 (typ), `ASSUMED` (min, max) |
+| Core Refractive Index | $n_1$ | — | 1.49 | — | — | | `SOURCED` `POFAN` p. 9 |
+| Propagation Delay | $t_C$ | — | 4.97 | — | ns/m | | `SOURCED` `POFAN` p. 9 |
+| Electrical 3 dB Bandwidth | $B_{3\text{dB}}$ | — | $1009 \cdot L^{-0.8747}$ | — | MHz | $L$ in m. Fitted to one fibre type, 8 to 20 m, light launched at $\text{NA} = 0.5$ | `SOURCED` `POFAN` p. 10 |
+| Rise Time of the Fibre at 13.3 m, 20% to 80% | $t_{20-80}$ | — | 2.1 | — | ns | $0.222 / B_{3\text{dB}}$ with $B_{3\text{dB}} = 105\ \text{MHz}$, about 0.1 UI | `DERIVED` from `POFAN` p. 9 and 10 |
+| Continuous Temperature of the Fibre | $T_{\text{fib}}$ | — | — | $+85$ | $^\circ\text{C}$ | Also applies at SP2 and SP3, whatever the transceiver is rated for | `SOURCED` `FOTREC` p. 41 |
 | Static Minimum Bend Radius | $R_{\text{min}}$ | 25 | — | — | mm | $\le 0.5\ \text{dB}$ additional macro-bend loss | `SOURCED` `BOOK` p. 127 (radius; it gives virtually no loss above 25 mm and more than 0.5 dB below 10 mm) |
 | Fiber Attenuation ($+25\ ^\circ\text{C}$) | $\alpha_{25}$ | — | 0.18 | 0.25 | dB/m | At $\lambda = 650\ \text{nm}$ | `CONFLICT` `BOOK` p. 126 (0.14 dB/m at the 650 nm minimum) |
 | Fiber Attenuation (Full Temp / Aged) | $\alpha_{\text{max}}$ | — | 0.22 | 0.30 | dB/m | $-40\ ^\circ\text{C}$ to $+85\ ^\circ\text{C}$ | `CONFLICT` `BOOK` p. 144 (up to 0.4 dB/m with an LED source and ageing) |
@@ -87,6 +92,27 @@ All limits are in UI and apply over the full automotive temperature and supply r
 - The document history of `OPHY25` (p. 7) gives $1.47$ for the widest pulse at SP4. Table 2-4 and `OCT25` p. 16 (31 ns at 44.1 kHz) both give $1.40$.
 - Shape of the light pulse at SP2 and SP3, relative to its amplitude: overshoot $-20\%$ to $+40\%$ in the first 2/3 UI after a rising edge, then ripple within $\pm 10\%$ until 1/4 UI before the end of the pulse (`SOURCED` `OPHY25B` p. 7). Negative overshoot is $-10\%$ to $+20\%$ (`SOURCED` `OPHY25` Tables 2-2 and 2-3, p. 19 and 21).
 - Low-frequency jitter and temperature drift add up around the ring, because each slave PLL follows them. The TimingMaster must tolerate the sum (`SOURCED` `OPHY25` p. 23).
+
+### 2.4 Transceiver and Connector Behaviour
+
+| Item | Value | Source |
+| :--- | :--- | :--- |
+| `STATUS` output of a receiver | Low while light is received, high otherwise | `SOURCED` `FOTREC` p. 24 |
+| Data output of a MOST25 receiver while `STATUS` is high | Static low. MOST150 receivers switch it to high impedance instead. | `SOURCED` `FOTREC` p. 24 |
+| Test levels for a MOST25 receiver, used to characterise a part before release | At $-40$ dBm: asleep, `STATUS` high. At $-24$ dBm: working, `STATUS` low. | `SOURCED` `FOTREC` p. 36 |
+| Supply current, at most | Transmitter 50 mA, receiver 30 mA, sleeping MOST25 receiver 30 µA. Guide values; the exact ones are agreed with the supplier. | `SOURCED` `FOTREC` p. 8 |
+| Reduced light for ring diagnosis (optional, depends on the vehicle maker) | 13.5 kOhm between supply and the transmitter's gain pin for at least $-10$ dBm at SP2, 27 kOhm for 3 dB less, within $\pm 0.5$ dB | `SOURCED` `FOTREC` p. 24 |
+| Transmitter without transitions at its input | Must switch its light off. Stated for MOST150 only. | `SOURCED` `OPHY150` p. 17, note 3 |
+| OpenRing25 transmitter pin in reset, without a clock, or when disabled | Static low, with a pull-down for the time before the FPGA is configured | `ORIGINAL` |
+
+Table headers combine the two optical contacts of a node in one connector (`SOURCED` `OPHY25C` Table 2-1, p. 8). `T` is where the light of the node leaves, `R` is where light enters it.
+
+| Header | Position of `T` and `R` | Source |
+| :--- | :--- | :--- |
+| 2+4, 2+12, 2+20 | `R` is next to the electrical pins, `T` is the outer contact | `SOURCED` `HDR25` drawing MOST-CON-2-4-AD-C, MOST-CON-2-12-AD-C and MOST-CON-2-20-AD-C, section A-A |
+| 4+40 | Contacts 1 and 3 are `R`, contacts 2 and 4 are `T` | `SOURCED` `HDR25` drawing MOST-CON-4-40 |
+
+Take footprints from the drawing of the header that is used, not from this table.
 
 ---
 
@@ -222,6 +248,8 @@ What the picture does not settle:
 - **Preambles without a 3-UI low pulse:** the scope does not trigger on them. `ALT` is one. If the real block preamble were another one, it would be invisible, and `11101000` would have to be a special preamble such as the super block one. That is unlikely, because the rarer trace is clearly visible.
 - **Parity over the boundary descriptor:** `1111` has an even number of ones, so parity is the same with or without it.
 - **Bit order:** `1111` also reads the same both ways. There is only a hint. `US8154989` (trailer field 840) puts a 6-bit position value in wire bits 504 to 509. If each node adds one, `100000` means 1 when read LSB first and 32 when read MSB first. The measured ring delay of 812 ns does not fit 32 nodes. The rarer traces of Tx and Rx also line up, so the true delay could only be longer by whole blocks of 16 frames.
+  - A hint for the other order: the published MOST50 stress pattern (`SOURCED` `BPHY50` Table 5-3, p. 15) holds frames whose bytes count `00 01 02 ...` when read MSB first, and make no sense when read LSB first (`DERIVED` by decoding the file). This is made-up data for a faster ring, so it shows its author's convention and little more.
+  - **How to settle it:** capture a ring while it starts. The boundary descriptor is then `0x04` (section 6.4), so wire bits 4 to 7 are `0100` if sent MSB first and `0010` if sent LSB first (`DERIVED`). This settles the order in the boundary descriptor. Other bytes follow if the frame uses one order throughout. The same capture settles whether parity covers the boundary descriptor, because `0x04` has an odd number of ones.
 
 After a loss of lock, a receiver must accept both polarities, because the level at the start of the stream is arbitrary (`DERIVED` from section 4.2).
 
@@ -233,7 +261,7 @@ After a loss of lock, a receiver must accept both polarities, because the level 
 
 ## 6. Ring Topology Operating Modes
 
-OpenRing25 nodes connect in a unidirectional point-to-point optical daisy-chain forming a closed ring (`TX_0 -> RX_1`, `TX_1 -> RX_2`, ..., `TX_{N-1} -> RX_0`, up to $N = 64$ nodes). Three node roles are supported. The ring, the single TimingMaster and the limit of 64 nodes are `SOURCED` (`BOOK` p. 88 and 110). The operating modes and latencies below are `ORIGINAL`. The frame status bits, including `rx_err_flag`, are `CONFLICT` `US8154989` Fig. 8 (trailer field 840); see `frame_format.yaml`.
+OpenRing25 nodes connect in a unidirectional point-to-point optical daisy-chain forming a closed ring (`TX_0 -> RX_1`, `TX_1 -> RX_2`, ..., `TX_{N-1} -> RX_0`, up to $N = 64$ nodes). Three node roles are supported. The ring, the single TimingMaster and the limit of 64 nodes are `SOURCED` (`BOOK` p. 88 and 110). Unless marked otherwise, the operating modes and latencies below are `ORIGINAL`. The frame status bits, including `rx_err_flag`, are `CONFLICT` `US8154989` Fig. 8 (trailer field 840); see `frame_format.yaml`.
 
 ```mermaid
 flowchart LR
@@ -253,16 +281,51 @@ flowchart LR
 - Exactly one active Timing Master governs a closed ring.
 - Synthesizes the reference UI clock ($1024 \cdot f_s$) and frame rate ($f_s \in \{44.1\ \text{kHz}, 48.0\ \text{kHz}\}$) from a local crystal or clock generator.
 - Generates the 16-frame control block cadence (`OR25_PREAMBLE_BLOCK` on `frame_index = 0`, `OR25_PREAMBLE_FRAME` on `frame_index = 1..15`, or `OR25_PREAMBLE_ALT` in the role given in section 5.1).
+- Controls the boundary descriptor, which also tells the slaves whether the ring is closed (section 6.4).
 - Absorbs total round-trip optical fiber and slave-node forwarding delay through an **elastic ring-closure buffer**, aligning returning frames to the next outgoing master frame boundary while stripping completed ring control/async transmissions and resetting sticky `rx_err_flag` status bits after logging.
 
 ### 6.2 Timing Slave (`OR25_ROLE_TIMING_SLAVE`)
 
 - Recovers symbol timing and frame rate $f_s$ from its optical RX port and frequency-locks its local VCXO or fractional PLL (`Si5351A`) so its outgoing TX UI clock has zero long-term frequency slip ($0\ \text{ppm}$) relative to the Timing Master.
 - Supports two TX forwarding paths:
-  1. **Active Regeneration Mode:** Decodes incoming frames, extracts/inserts synchronous TDM audio slots, asynchronous packets, and control-channel slices (including in-flight `ack` updates on `frame_index = 14`), regenerates jitter-attenuated 8-UI preambles and BMC waveforms, and recomputes `frame_parity` (`Byte 63[0]`) with a deterministic node forwarding pipeline latency ($\le 32\ \text{UIs}$ in cut-through mode, which contradicts the $48\ \text{UIs}$ in `clocking_cdr.md` section 6.2 and is not resolved, or $1024\ \text{UIs}$ in store-and-forward mode).
-  2. **Deterministic Ring Bypass Mode (Logical Soft Bypass):** When asserted during startup, unconfigured standby, or fault recovery (`bypass_en = 1` or prior to `frame_locked = 1`), routes the sampled/retimed incoming optical RX bit-level stream directly to the FOT TX output with minimal fixed repeater latency ($\le 4\ \text{UIs}$) without modifying any frame bits, maintaining physical ring continuity whenever 3.3 V power and FPGA configuration are present.
+  1. **Active Regeneration Mode:** Decodes incoming frames, extracts/inserts synchronous TDM audio slots and asynchronous packets (only with a valid boundary descriptor, section 6.4) and control-channel slices (including in-flight `ack` updates on `frame_index = 14`), regenerates jitter-attenuated 8-UI preambles and BMC waveforms, and recomputes `frame_parity` (`Byte 63[0]`) with a deterministic node forwarding pipeline latency ($\le 32\ \text{UIs}$ in cut-through mode, which contradicts the $48\ \text{UIs}$ in `clocking_cdr.md` section 6.2 and is not resolved, or $1024\ \text{UIs}$ in store-and-forward mode).
+  2. **Deterministic Ring Bypass Mode (Logical Soft Bypass):** When asserted during startup, unconfigured standby, or fault recovery (`bypass_en = 1`, or prior to `frame_locked = 1` in a slave that was woken by light), routes the sampled/retimed incoming optical RX bit-level stream directly to the FOT TX output with minimal fixed repeater latency ($\le 4\ \text{UIs}$) without modifying any frame bits, maintaining physical ring continuity whenever 3.3 V power and FPGA configuration are present.
+- Published behaviour of an optical node: its bypass is closed while its controller is in reset. It then forwards the signal, is invisible to the network and is not counted (`SOURCED` `SPEC25` p. 106). A slave woken by light opens its bypass as soon as it has a short lock. The TimingMaster and a slave that wakes the ring open it at once and send light (`SOURCED` `SPEC25` p. 124). OpenRing25 follows this: a TimingMaster, a temporary TimingMaster (section 6.4) and a slave that wakes the ring do not wait for lock and send from their local clock.
+- An active MOST25 node delays streaming data by 2 frames, and since Rev. 2.5 all nodes are assumed to be active (`SOURCED` `SPEC25` p. 9). OpenRing25 has not decided on its own streaming delay. A device that corrects for ring delay expects 2 frames per node.
 
 ### 6.3 Passive Optical Sniffer (`OR25_ROLE_PASSIVE_SNIFFER`)
 
 - Non-intrusive RX-only monitoring mode connected via a 1 mm POF optical Y-splitter or inline monitor tap with the local FOT optical transmitter disabled (`fot_tx_en = 0`).
 - Executes full CDR, preamble/block lock, BMC decoding, `frame_parity` verification, and control block CRC verification, streaming timestamped synchronous, asynchronous, and control channel traffic to the host without transmitting onto the ring or modifying `ack`.
+
+### 6.4 Ring Start-Up and the Boundary Descriptor
+
+MOST25 has no System Lock flag (`SOURCED` `SPEC25` p. 14). The boundary descriptor (BD) does that job: a value of 5 or less means that the ring is not closed yet.
+
+| Rule | Source |
+| :--- | :--- |
+| At start-up the TimingMaster sends BD `0x04`. Once it sees a stable lock, it changes to a valid value, 6 to 15. | `SOURCED` `SPEC25` p. 123 |
+| A slave treats the ring as closed when its lock is stable and the BD is valid | `SOURCED` `SPEC25` Fig. 3-8, p. 127, and p. 131 |
+| Only frames with a good preamble, line code and parity change this decision. After other frames the last state stays. Loss of frame lock clears it. | `ORIGINAL` |
+| During a ring break diagnosis, a slave that receives no light becomes a temporary TimingMaster and sends an invalid BD. Which value is not stated. | `SOURCED` `SPEC25` Fig. 3-12, p. 133 |
+| The TimingMaster checks that the frames it receives are the ones it sent, so that it does not lock to another node. Only the specification for newer rings states this. | `SOURCED` `SPEC30` Fig. 3-4, p. 124 |
+| An OpenRing25 TimingMaster makes the same check before it sends a valid BD. The method is not defined yet. | `ORIGINAL` |
+| An OpenRing25 TimingMaster sends no BD other than `0x04` and 6 to 15 | `ORIGINAL` |
+| A receiver accepts all BD values. With BD 0 to 5 it keeps frame lock, checks line code and parity, and passes the control bytes on as usual. | `ORIGINAL` |
+| With BD 0 to 5 there is no split into streaming and packet data. The receiver reports bytes 1 to 60 as one unsplit field and outputs no streaming or packet data from them. | `ORIGINAL` |
+| With BD 0 to 5 an active slave forwards bytes 1 to 60 unchanged and inserts no streaming or packet data | `ORIGINAL` |
+| A slave never changes the BD while it forwards frames. Only the TimingMaster sets it. | `SOURCED` `SPEC25` p. 110 (the TimingMaster manages it), `ORIGINAL` (forwarding rule) |
+
+An invalid BD is therefore not a line code or frame error. A ring can send such frames for up to 2 seconds at start-up, and for longer during a ring break diagnosis.
+
+Reading the BD depends on two `ASSUMED` values: the bit order, and whether parity covers the BD (`SOURCES.md` section 3, questions 2 and 3). RTL must keep both configurable. If a running ring always shows a BD of 1, 3 or 5, the bit order is probably wrong. If only start-up frames fail parity, the coverage is probably wrong.
+
+| Timer | Min | Typ | Max | Meaning | Source |
+| :--- | :---: | :---: | :---: | :--- | :--- |
+| $t_{\text{WakeUp}}$ | — | 6 ms | 25 ms | From light at the input to light at the output of a node | `SOURCED` `SPEC25` p. 197 |
+| $t_{\text{WaitNodes}}$ | — | — | 100 ms | From light at the input until the node opens its bypass, at start-up only | `SOURCED` `SPEC25` p. 197 |
+| $t_{\text{Boundary}}$ | — | — | 20 ms | Until a waiting node must have noticed a change of the BD | `SOURCED` `SPEC25` p. 197 |
+| $t_{\text{Config}}$ | 1975 ms | 2000 ms | 2015 ms | Limit for the whole start-up | `SOURCED` `SPEC25` p. 197 |
+| $t_{\text{Bypass}}$ | 50 ms | 70 ms | 100 ms | Shortest time a bypass stays closed when a node leaves a running ring | `SOURCED` `SPEC25` p. 199 |
+
+The lock times are in `clocking_cdr.md` section 4.3.
