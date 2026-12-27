@@ -251,22 +251,61 @@ def test_the_ground_plane_is_whole() -> None:
     assert board.check_board(_change_plane(lambda pcb, plane: None)) == []
 
 
+def _box(x1: float, y1: float, x2: float, y2: float) -> list:
+    return ["pts", *(["xy", str(x), str(y)] for x, y in ((x1, y1), (x2, y1), (x2, y2), (x1, y2)))]
+
+
+IN1 = ["layer", sheet.Q("In1.Cu")]
+# Board outline on the page: x 95.7 to 155.9, y 80.6 to 107.6
+SLOT = ["zone", IN1, ["keepout", ["copperpour", "not_allowed"]], ["polygon", _box(130, 80, 130.6, 106)]]
+FOREIGN = {
+    "track": ["segment", ["start", "100", "100"], ["end", "110", "100"], IN1],
+    "line": ["gr_line", ["start", "130", "82"], ["end", "130", "106"], IN1],
+    "text": ["gr_text", sheet.Q("x"), ["at", "110", "95"], IN1],
+    "slot": SLOT,
+    "slot on all layers": ["zone", ["layers", sheet.Q("*.Cu")], *SLOT[2:]],
+    "slot in a footprint": ["footprint", sheet.Q("x"), ["layer", sheet.Q("F.Cu")], SLOT],
+}
+
+
+@pytest.mark.parametrize("item", FOREIGN.values(), ids=FOREIGN)
+def test_anything_else_on_the_ground_layer_is_reported(item: list) -> None:
+    assert len(board.check_board(_change_plane(lambda pcb, plane: pcb.append(item)))) == 1
+
+
 def test_a_damaged_ground_plane_is_reported() -> None:
-    def empty(pcb, plane) -> None:
-        plane[:] = [x for x in plane if x[0] != "filled_polygon"]
+    def fill(plane) -> list:
+        return sheet.sub(plane, "filled_polygon")[0]
 
-    def split(pcb, plane) -> None:
-        plane.append(sheet.sub(plane, "filled_polygon")[0])
+    def replace(area: list, points: list) -> None:
+        area[:] = [x for x in area if x[0] != "pts"] + [points]
 
-    def shrink(pcb, plane) -> None:
-        points = sheet.sub(sheet.sub(plane, "filled_polygon")[0], "pts")[0]
-        points[1:] = [["xy", str(x), str(y)] for x, y in ((100, 90), (120, 90), (120, 105), (100, 105))]
+    def three_quarters(pcb, plane) -> None:
+        replace(fill(plane), _box(96, 81, 141, 107.3))
 
-    def track(pcb, plane) -> None:
-        pcb.append(["segment", ["start", "100", "100"], ["end", "110", "100"], ["layer", sheet.Q("In1.Cu")]])
+    def short_outline(pcb, plane) -> None:
+        replace(sheet.sub(plane, "polygon")[0], _box(96, 80.9, 151.5, 107.3))
 
-    for change in (empty, split, shrink, track, lambda pcb, plane: pcb.remove(plane)):
+    def other_net(pcb, plane) -> None:
+        sheet.sub(plane, "net_name")[0][1] = sheet.Q("+3V3")
+
+    for change in (three_quarters, short_outline, other_net, lambda pcb, plane: plane.append(fill(plane)),
+                   lambda pcb, plane: plane.remove(fill(plane)), lambda pcb, plane: pcb.remove(plane)):
         assert board.check_board(_change_plane(change)) != []
+
+
+def test_valid_ways_to_draw_the_board_are_accepted() -> None:
+    def change(pcb, plane) -> None:
+        track = next(t for t in sheet.sub(pcb, "segment") if sheet.sub(t, "layer")[0][1] == "F.Cu")
+        sheet.sub(track, "layer")[0][:] = ["layers", sheet.Q("F.Cu"), sheet.Q("F.Mask")]
+        pcb[:] = [x for x in pcb if not (x[0] == "gr_line" and sheet.sub(x, "layer")[0][1] == "Edge.Cuts")]
+        pcb.append(["gr_poly", _box(95.7, 80.6, 155.9, 107.6), ["layer", sheet.Q("Edge.Cuts")]])
+
+    assert board.check_board(_change_plane(change)) == []
+
+
+def test_a_board_without_outline_is_reported() -> None:
+    assert board.check_board("(kicad_pcb)") == ["the board has no outline"]
 
 
 def test_an_unfilled_copper_area_is_reported() -> None:
@@ -285,6 +324,10 @@ def test_board_rules_cannot_be_bypassed(tmp_path: pathlib.Path, monkeypatch: pyt
     assert board.main(["--check"]) == 1   # the board exists, but the project file has no limits for it
     project = (HW / "kicad" / "openring25.kicad_pro").read_text(encoding="utf-8")
     (tmp_path / "openring25.kicad_pro").write_text(project, encoding="utf-8")
+    assert board.main(["--check"]) == 0
+    pcb.write_text(_change_plane(lambda parsed, plane: parsed.remove(plane)), encoding="utf-8")
+    assert board.main(["--check"]) == 1
+    pcb.write_text(PCB, encoding="utf-8")
     assert board.main(["--check"]) == 0
     (tmp_path / "openring25.kicad_dru").write_text("(version 1)")
     assert board.main(["--check"]) == 1

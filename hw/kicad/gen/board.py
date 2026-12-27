@@ -288,30 +288,44 @@ def _area(points: list[tuple[float, float]]) -> float:
     return abs(sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(points, points[1:] + points[:1]))) / 2
 
 
+def _on(item: list, *names: str) -> bool:
+    """KiCad writes one layer as (layer ...) and several as (layers ...)."""
+    return any(name in names for kind in ("layer", "layers") for entry in sub(item, kind) for name in entry[1:])
+
+
+def _points(item: list) -> list[tuple[float, float]]:
+    """The corners of a polygon, or the two ends of a line."""
+    return [(float(p[1]), float(p[2])) for part in [item, *sub(item, "pts")]
+            for kind in ("xy", "start", "end") for p in sub(part, kind)]
+
+
 def check_board(text: str) -> list[str]:
-    """What DRC does not see: it uses the copper areas as saved, and ground stays connected without the plane."""
+    """What DRC does not see: it uses the copper areas as saved, and ground stays connected without the plane.
+
+    So In1 may hold one filled ground area of the size of the board and nothing else. Then only pads and
+    vias make holes in it.
+    """
     pcb = parse(text)
-
-    def points(x) -> list[tuple[float, float]]:
-        return [(float(p[1]), float(p[2])) for p in sub(sub(x, "pts")[0], "xy")]
-
+    zones = sub(pcb, "zone")
     errors = [f"the copper area {sub(z, 'name')[0][1] if sub(z, 'name') else '(no name)'} is not filled"
-              for z in sub(pcb, "zone") if not sub(z, "keepout") and not sub(z, "filled_polygon")]
-    edge = [p for kind in ("gr_line", "gr_rect", "gr_arc") for g in sub(pcb, kind) if sub(g, "layer")[0][1] == "Edge.Cuts"
-            for p in (sub(g, "start")[0], sub(g, "end")[0])]
+              for z in zones if not sub(z, "keepout") and not sub(z, "filled_polygon")]
+    edge = [p for g in pcb if isinstance(g, list) and str(g[0]).startswith("gr_") and _on(g, "Edge.Cuts") for p in _points(g)]
     if not edge:
         return errors + ["the board has no outline"]
-    xs, ys = [float(p[1]) for p in edge], [float(p[2]) for p in edge]
-    size = (max(xs) - min(xs)) * (max(ys) - min(ys))
-    plane = [z for z in sub(pcb, "zone") if sub(z, "net_name") and sub(z, "net_name")[0][1] == "GND"
-             and any("In1.Cu" in layer for kind in ("layer", "layers") for layer in sub(z, kind))]
-    fills = [f for z in plane for f in sub(z, "filled_polygon") if sub(f, "layer")[0][1] == "In1.Cu"]
-    if len(fills) != 1:
-        errors.append(f"In1.Cu must be one unbroken ground plane, but has {len(fills)} filled areas")
-    elif _area(points(fills[0])) < 0.8 * size:
-        errors.append("the ground plane on In1.Cu does not cover the board")
-    if any(sub(t, "layer")[0][1] == "In1.Cu" for kind in ("segment", "arc") for t in sub(pcb, kind)):
-        errors.append("there are tracks on In1.Cu, which cut the ground plane")
+    (x1, y1), (x2, y2) = (tuple(pick(p[i] for p in edge) for i in (0, 1)) for pick in (min, max))
+    size = (x2 - x1) * (y2 - y1)
+    # Everything on In1 except pads, also inside footprints
+    items = [i for owner in [pcb, *sub(pcb, "footprint")] for i in owner
+             if isinstance(i, list) and i[0] not in ("pad", "layers", "footprint") and _on(i, "In1.Cu", "*.Cu")]
+    plane = items[0] if len(items) == 1 and items[0][0] == "zone" else None
+    if plane is None or sub(plane, "keepout") or not sub(plane, "net_name") or sub(plane, "net_name")[0][1] != "GND":
+        return errors + [f"In1.Cu must hold one ground area and nothing else, but has {[str(i[0]) for i in items]}"]
+    outlines = [_area(_points(p)) for p in sub(plane, "polygon")]
+    fills = [_area(_points(f)) for f in sub(plane, "filled_polygon") if _on(f, "In1.Cu")]
+    if len(outlines) != 1 or outlines[0] < 0.95 * size:
+        errors.append("the outline of the ground plane on In1.Cu does not cover the board")
+    if len(fills) != 1 or fills[0] < 0.8 * size:
+        errors.append(f"the ground plane on In1.Cu is not whole: {len(fills)} filled areas, {sum(fills):.0f} of {size:.0f} mm2")
     return errors
 
 
