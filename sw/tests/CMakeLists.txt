@@ -76,6 +76,10 @@ or25_test(test_transmitter board_tx1 test_transmitter.cpp)
 or25_test(test_sniffer board_tx0 test_sniffer.cpp)
 target_link_libraries(test_sniffer PRIVATE openring25_sniffer)
 
+# Some parts of the standard library throw exceptions, which a microcontroller may not have
+add_test(NAME "the core needs no function that throws" COMMAND ${CMAKE_NM} -u $<TARGET_FILE:openring25>)
+set_tests_properties("the core needs no function that throws" PROPERTIES FAIL_REGULAR_EXPRESSION "throw")
+
 # The dissector needs Wireshark, which few computers have where the driver is built
 find_program(TSHARK tshark)
 if(TSHARK)

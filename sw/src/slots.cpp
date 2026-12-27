@@ -18,7 +18,7 @@ Error check_slots(const SlotSet& slots, unsigned bd, Direction direction) {
         if (!fits(slot.first_byte, slot.size, bd)) return Error::bad_argument;
         for (std::size_t byte = slot.first_byte; byte < std::size_t{slot.first_byte} + slot.size; ++byte) {
             if (direction == Direction::to_ring && used[byte]) return Error::bad_argument;
-            used.set(byte);
+            used[byte] = true;
         }
     }
     return Error::none;
@@ -28,7 +28,7 @@ ByteSet bytes_of(const SlotSet& slots) {
     ByteSet used;
     for (const Slot& slot : slots) {
         for (std::size_t k = 0; slot.on() && k < slot.size; ++k) {
-            if (slot.first_byte + k < used.size()) used.set(slot.first_byte + k);
+            if (slot.first_byte + k < used.size()) used[slot.first_byte + k] = true;
         }
     }
     return used;
