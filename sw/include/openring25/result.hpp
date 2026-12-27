@@ -13,6 +13,7 @@ enum class [[nodiscard]] Error : std::uint8_t {
     wrong_version,   // its registers are not those this driver knows
     bad_argument,    // a setting is out of its range, nothing was written
     not_accepted,    // a register did not read back as it was written
+    wrong_state,     // the call does not fit the state of the node, nothing was written
     no_transmitter,  // the gateware was built without a transmitter
     not_permitted,   // the caller gave no permit to send
     clock_fault,     // the clock chip did not answer

@@ -9,7 +9,7 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
   set(CMAKE_BUILD_TYPE Release)
 endif()
 
-add_library(openring25 src/bus.cpp)
+add_library(openring25 src/bus.cpp src/node.cpp src/node_table.cpp src/records.cpp src/slots.cpp)
 target_include_directories(openring25 PUBLIC include)
 target_compile_features(openring25 PUBLIC cxx_std_20)
 # The core must also work on small microcontrollers

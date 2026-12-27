@@ -71,4 +71,5 @@ function(or25_test NAME BOARD)
   catch_discover_tests(${NAME} DISCOVERY_MODE PRE_TEST)
 endfunction()
 
-or25_test(test_receiver board_tx0 test_bus.cpp)
+or25_test(test_receiver board_tx0 test_bus.cpp test_core.cpp test_receiver.cpp)
+or25_test(test_transmitter board_tx1 test_transmitter.cpp)

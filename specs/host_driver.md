@@ -59,6 +59,7 @@ Each function that can fail returns one of these. After an error the driver chan
 | `wrong_version` | `VERSION.major` is not 1. A higher `minor` is accepted. |
 | `bad_argument` | A setting is out of its range. Nothing was written. |
 | `not_accepted` | A register did not read back as it was written |
+| `wrong_state` | The call does not fit the state of the node, for example a change of the slots while it is stopped. Nothing was written. |
 | `no_transmitter` | The role needs a transmitter, and `CORE_STATUS.tx_allowed` is 0 |
 | `not_permitted` | The role can send, and the caller gave no permit, section 5 |
 | `clock_fault` | The clock chip did not answer |
@@ -81,8 +82,8 @@ Rule 4 in [SOURCES.md](SOURCES.md) section 1 forbids sending on a ring with real
 1. Check the settings and the permit.
 2. Check `ID`, `VERSION` and, for roles that send, `CORE_STATUS.tx_allowed`.
 3. Write `CORE_CTRL = 0`. This empties the FIFOs and allows changes to the line format.
-4. Write all settings, and read them back.
-5. Clear the events in `IRQ_STATUS`.
+4. Write all settings and clear both slot maps. The events in `IRQ_STATUS` are cleared before `CLOCK_CTRL`, which comes last, because a new frame rate sets up the clock chip and that can fail.
+5. Read all settings back.
 
 Then `poll` leads the node through these states. It must be called at least every 10 ms while the node is not in `ring_closed`.
 
@@ -101,7 +102,7 @@ Then `poll` leads the node through these states. It must be called at least ever
 - The clock has 100 ms to get ready, at the start and after a loss. The gateware needs at most 20 ms after its configuration (`gateware.md` section 3.5).
 - `clock_fault` counts as an error only in the state `clock`. Later it is reported as an event.
 - `ring_closed` in one `poll` and not in the next does not mean a shutdown. `phy_layer.md` section 6.4 leaves the timing of critical unlocks to the host, and the driver leaves it to its caller.
-- `poll` returns the status, the state and the events since the last call. It clears exactly the events that it has read, so none is lost.
+- `poll` returns the status, the state and the events since the last call. It clears exactly the events that it has read, so none is lost. It reads status and events in one transfer, the events second. So a change that the status shows has its event in the same report or in one before it.
 - Counters are given as differences since the last call.
 
 ### 6.1 Roles
@@ -133,6 +134,7 @@ A slot is valid if its size is 1 to 4, its first byte is at least 1, and its las
 
 - `find_free` gives the lowest place for a new slot of a size among the streaming bytes that are not in use. The caller must name the bytes that **other** nodes use. The driver cannot know them: the ring distributes that table in blocks whose layout is unknown (`control_channel.md` section 2).
 - To change the slots to the ring, the driver turns `AUDIO_CTRL.tx_enable` off, writes the map, and turns it on again, with at least 2 ms between the steps. A setting may take 2 frames to take effect (`host_interface.md` section 3), so without the pauses a frame could carry samples at the old places. `poll` makes these steps.
+- **Known limit.** The bytes that a slot leaves keep their last samples, because the TimingMaster passes on what has gone round the ring. They go round until some node writes there. Before a node gives up a slot, all listeners should have left it, and its source should send silence.
 
 ## 8. Finding Nodes by Listening
 
@@ -170,7 +172,7 @@ The FIFOs are read as `host_interface.md` section 4 says. The formats are those 
 
 - A record may be split between two reads. The driver puts it together.
 - A step of more than 1 in the sequence numbers gives the number of lost records, modulo 256 for frames and 1024 for blocks.
-- A frame record with more than 16 words, or a block record with a length other than 8, gives `out_of_step`. There is no way to find the next header, so the caller must call `start` again.
+- A frame record whose length does not fit the capture settings and its BD, or a block record with a length other than 8, gives `out_of_step`. There is no way to find the next header, so the caller must call `start` again.
 - What a frame record contains follows from the capture settings and the BD. The driver splits it into control bytes, streaming bytes and packet bytes. With a BD below 6 it reports one unsplit field, as `phy_layer.md` section 6.4 says.
 
 ## 10. Recording for Wireshark
