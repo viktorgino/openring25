@@ -1,6 +1,13 @@
 # SPDX-License-Identifier: MIT
 """OpenRing25 clean-room golden Python reference model package."""
 
+from .audio import (
+    AUDIO_SLOTS,
+    Or25FrameBuffer,
+    SlotMap,
+    extract_slots,
+    place_slots,
+)
 from .bmc import (
     PREAMBLE_WAVEFORMS,
     Or25BmcViolationError,
@@ -14,6 +21,7 @@ from .bmc import (
     encode_preamble,
     match_preamble,
 )
+from .capture import CaptureFilter, block_record, capture_record
 from .cdr import (
     FrameLockOutput,
     FrameLockState,
@@ -75,6 +83,7 @@ __all__ = [
     "ADDRESS_MAP",
     "ASSUMED_FRAME_PROFILE",
     "ASSUMED_WIRE_PROFILE",
+    "AUDIO_SLOTS",
     "BD_MAX",
     "BD_MIN",
     "BD_STARTUP",
@@ -97,6 +106,7 @@ __all__ = [
     "AckState",
     "AddressClass",
     "BlockSyncState",
+    "CaptureFilter",
     "ControlMsgType",
     "ControlWireProfile",
     "Crc16Params",
@@ -114,6 +124,7 @@ __all__ = [
     "Or25CrcError",
     "Or25DigitalPiLoop",
     "Or25Frame",
+    "Or25FrameBuffer",
     "Or25FrameError",
     "Or25FrameLockFsm",
     "Or25ParityError",
@@ -123,19 +134,24 @@ __all__ = [
     "Or25RingMonitor",
     "PhaseDetectorOutput",
     "PreambleType",
+    "SlotMap",
+    "block_record",
     "bmc_decode_bytes",
     "bmc_decode_uis",
     "bmc_encode_bits",
     "bmc_encode_bytes",
+    "capture_record",
     "classify_address",
     "compute_frame_parity",
     "crc16_ccitt_false",
     "delivery_result",
     "encode_preamble",
+    "extract_slots",
     "filler_frame",
     "forward_frame",
     "load_frame_format_spec",
     "match_preamble",
+    "place_slots",
     "slip_to_ppm",
     "synthesize_quad_oversampled_stream",
     "wrap_phase",

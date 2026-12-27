@@ -2,7 +2,7 @@
 # OpenRing25 Gateware Module Contracts
 
 **Document ID:** `OR25-SPEC-GW-001`  
-**Revision:** `1.2.0`  
+**Revision:** `1.3.0`  
 
 This document defines the ports and the timing of each gateware module, so that tests and RTL can be written independently. What a module computes is defined by the other documents in `/specs` and by the reference model in `ref_model/or25_ref`. If this document and the model disagree, neither is right by default: stop and ask.
 
@@ -14,7 +14,7 @@ Everything here is `ORIGINAL` unless marked otherwise. Status labels are defined
 2. **Cycles.** "Cycle $k$" ends with rising clock edge $k$. Inputs of cycle $k$ are the values that edge $k$ samples. An output with **latency $L$** shows the result for cycle $k$ just after edge $k + L - 1$, so $L = 1$ is an ordinary registered output.
 3. **Cycle 0** is the first cycle with `rst = 0`. It corresponds to the first step of a newly created model object.
 4. All outputs are registered. Latencies are constant. Where only an upper limit is given, the implementation chooses the value, and tests must measure it once after reset.
-5. **`cfg_` inputs** are settings. They change only while `rst = 1`.
+5. **`cfg_` inputs** are settings. They change only while `rst = 1`. **`run_` inputs** are settings that may change at any time. A change takes effect within 2 frames, and until then each frame may use the old or the new value of each bit.
 6. Every wire-level value that is `ASSUMED` in `/specs` is a `cfg_` input. No module may contain such a value as a constant, except as a default in `rtl/or25_pkg.sv`.
 7. Modules use plain `logic` vectors as ports: no interfaces, structs, enums or unpacked arrays. The code must pass Yosys, Verilator with `-Wall`, and Icarus Verilog 12.
 8. A serial value written as a vector has the **first** bit on the wire in the most significant position, as in `phy_layer.md`. The one exception is `ui[1:0]`, where `ui[0]` comes first, as in the model's output list.
@@ -301,3 +301,158 @@ The buffer has one place for each position modulo 32. The receive side writes th
 - The bit order setting applies to `ins_mask` and `ins_data`, as in the model.
 - `en`, dark frames and jumps of `ui_cnt` work as in `or25_tx_frame`.
 - `forwarding` changes at most 4 cycles after the cycle with `ui_cnt = 0`. It is 0 while dark.
+
+## 5. Channels, `rtl/channels`
+
+`clk` is `clk_sys` unless marked otherwise.
+
+A **tick** is a cycle with `ui_cnt = 0`, where `ui_cnt` is `local_cnt` of `or25_pfd`. It starts a local frame.
+
+Inputs named `byte_*`, `frame_*` and `lost` come from `or25_frame_lock`, and `bd_valid` and `bd` from `or25_ring_monitor`. The ring monitor answers up to 2 cycles after `frame_end`. A module that needs the held boundary descriptor after a frame must therefore look at it 4 cycles after `frame_end`, where it is stable.
+
+### 5.1 `or25_frame_buffer`
+
+Payload of the last received frames, read with the local frame counter. Used for the audio output, and by a TimingMaster to pass on the payload that has gone round the ring. Model: `Or25FrameBuffer`.
+
+**Source:** `ORIGINAL`
+
+| Port | Direction | Width | Meaning |
+| :--- | :---: | :---: | :--- |
+| `clk`, `rst` | in | 1 | |
+| `byte_valid`, `byte_idx`, `byte_data`, `frame_end`, `frame_bmc_ok`, `frame_parity_ok`, `lost` | in | 1, 6, 8, 1, 1, 1, 1 | A frame without both flags is pushed as `None` |
+| `bd_valid`, `bd` | in | 1, 4 | `bd_valid = 0` stands for `None` |
+| `ui_cnt` | in | 10 | |
+| `rd_idx` | in | 6 | Frame byte 1 to 60 to read from the frame chosen by the last tick |
+| `rd_data` | out | 8 | The byte. Latency 2 from `rd_idx`. 0 for other numbers and while the model's `tick` gave `None`. |
+| `rd_active` | out | 1 | The last `tick` gave a frame |
+| `underflow`, `overflow` | out | 1 each | Pulse when the model's counter of that name goes up |
+
+- `push_frame` takes effect at most 8 cycles after `frame_end`, `tick` at most 8 cycles after the tick. `rd_data` belongs to the new frame from 8 cycles after the tick on, until the next tick.
+- If a `frame_end` and a tick are at most 8 cycles apart, either order is allowed.
+- `lost` clears the held boundary descriptor in `or25_ring_monitor`, which stops the buffer at the next push or tick. No other action is needed.
+
+### 5.2 `or25_slot_rx`
+
+Takes the samples for the audio slots out of the frame buffer. Model: `extract_slots`.
+
+**Source:** `ORIGINAL`. The byte order is `ASSUMED` and therefore a setting.
+
+| Port | Direction | Width | Meaning |
+| :--- | :---: | :---: | :--- |
+| `clk`, `rst` | in | 1 | |
+| `ui_cnt` | in | 10 | |
+| `bd_valid`, `bd` | in | 1, 4 | Looked at once per frame, within 8 cycles after the tick |
+| `run_map` | in | 64 | 8 bits per slot, slot 0 in bits 7 to 0: `size - 1` in bits 7 to 6, `first_byte` in bits 5 to 0 |
+| `run_lsb_first` | in | 1 | `SlotMap.lsb_first` of all slots |
+| `rd_idx`, `rd_data`, `rd_active` | out, in, in | 6, 8, 1 | To `or25_frame_buffer` |
+| `slot_valid`, `slot_idx`, `slot_word` | out | 1, 3, 32 | One result per slot and frame |
+
+- All 8 slots come once per frame, in the order 0 to 7, between 8 and 500 cycles after the tick.
+
+### 5.3 `or25_i2s`
+
+Serial audio port, `clocking_cdr.md` section 6.1. It always sends clocks.
+
+**Source:** `ORIGINAL`
+
+| Port | Direction | Width | Meaning |
+| :--- | :---: | :---: | :--- |
+| `clk`, `rst` | in | 1 | |
+| `ui_cnt` | in | 10 | |
+| `cfg_tdm` | in | 1 | 0: I2S with 2 slots. 1: TDM with 8 slots. |
+| `cfg_mclk_512` | in | 1 | Master clock $512 \cdot f_s$ instead of $256 \cdot f_s$ |
+| `slot_valid`, `slot_idx`, `slot_word` | in | 1, 3, 32 | Words for the next frame |
+| `cap_valid`, `cap_idx`, `cap_word` | out | 1, 3, 32 | Received words |
+| `i2s_mclk`, `i2s_bclk`, `i2s_lrclk`, `i2s_sdout` | out | 1 each | To the pins, registered, all with the same latency of 1 |
+| `i2s_sdin` | in | 1 | From the pin, already synchronised by one register in the I/O cell |
+
+- With latency 1, each pin shows the value for the cycle with counter `ui_cnt`:
+
+| Signal | I2S (`cfg_tdm = 0`) | TDM (`cfg_tdm = 1`) | Source |
+| :--- | :--- | :--- | :--- |
+| `i2s_mclk` | `ui_cnt[1]`, or `ui_cnt[0]` with `cfg_mclk_512` | The same | `ORIGINAL` |
+| `i2s_bclk` | `ui_cnt[3]` | `ui_cnt[1]` | `ORIGINAL` |
+| Bit number $m$ | `ui_cnt[9:4]`, 0 to 63 | `ui_cnt[9:2]`, 0 to 255 | `ORIGINAL` |
+| `i2s_lrclk` | `ui_cnt[9]`: 0 for the left channel, slot 0 | 1 while $m = 0$, else 0 | `ORIGINAL` |
+| `i2s_sdout` | Bit $m - 1$ of the frame | The same | `ORIGINAL` |
+
+- Bit $j$ of a frame is bit $31 - (j \bmod 32)$ of the word of slot $\lfloor j / 32 \rfloor$. So data starts one bit clock after the change of `i2s_lrclk`, the most significant bit comes first, and data changes with the falling edge of `i2s_bclk`. The last bit of a frame is sent with $m = 0$ of the next one. In I2S mode slots 2 to 7 are not sent.
+- The words that arrive between two ticks are sent in the frame that starts with the second one. A slot that got no word is sent as 0.
+- `i2s_sdin` carries bits in the same positions. The module samples it once per bit, in one of the two cycles before the pins' next falling edge of `i2s_bclk` for TDM, and in one of the last 6 for I2S. The words of a frame come on `cap_*` once per slot in the order of the slots, at most 64 cycles after their last bit. In I2S mode slots 2 to 7 are not reported.
+
+### 5.4 `or25_slot_tx`
+
+Puts captured words into the frames that are sent. Model: `place_slots`.
+
+**Source:** `ORIGINAL`
+
+| Port | Direction | Width | Meaning |
+| :--- | :---: | :---: | :--- |
+| `clk`, `rst` | in | 1 | |
+| `ui_cnt` | in | 10 | |
+| `run_en` | in | 1 | Allow changes to the frame |
+| `bd_valid`, `bd` | in | 1, 4 | |
+| `run_map`, `run_lsb_first` | in | 64, 1 | As in section 5.2, for the direction to the ring |
+| `cap_valid`, `cap_idx`, `cap_word` | in | 1, 3, 32 | From `or25_i2s` |
+| `ins_req`, `ins_idx` | in | 1, 6 | From `or25_forward` or `or25_tx_frame` |
+| `ins_mask`, `ins_data` | out | 8 each | Answer with latency 2: `ins_req` visible after edge $k$ is answered by a value that edge $k + 2$ can sample. The mask is `0xFF` for bytes that a slot fills, else `0x00`, and the data is then 0. |
+
+- Words captured from the I2S frame that began with tick $n$ are used in the ring frame that begins with tick $n + 2$. A slot without a word counts as 0.
+- `run_en`, `bd_valid` and `bd` are looked at within 64 cycles before a tick, for the frame that begins with it. Without `run_en`, or if the model's `bd` would be `None` or below 6, the whole frame has mask 0. A frame never mixes words from two I2S frames.
+
+### 5.5 `or25_record_fifo`
+
+FIFO for records of 32-bit words. A record becomes readable only when it is complete.
+
+**Source:** `ORIGINAL`
+
+| Port or parameter | Direction | Width | Meaning |
+| :--- | :---: | :---: | :--- |
+| `ADDR_BITS` | parameter | | Depth is $2^{\text{ADDR\_BITS}}$ words |
+| `USE_SPRAM` | parameter | | 0: block RAM. 1: two `SB_SPRAM256KA` side by side, only with `ADDR_BITS = 14`. |
+| `clk`, `rst` | in | 1 | |
+| `wr_valid`, `wr_data` | in | 1, 32 | One word of the body of the current record |
+| `wr_commit`, `wr_header` | in | 1, 32 | End of the record. The header is placed before its body. Not together with `wr_valid`. |
+| `wr_abort` | in | 1 | Forget the current record. Not together with the other two. |
+| `dropped` | out | 1 | Pulse: a record did not fit and was thrown away |
+| `rd_valid`, `rd_data`, `rd_ready` | out, out, in | 1, 32, 1 | Words in order. A word is taken in each cycle with `rd_valid` and `rd_ready`. `rd_data` stays the same while `rd_valid = 1` and `rd_ready = 0`. |
+| `level` | out | `ADDR_BITS + 1` | Words of complete records not yet taken, at most 8 cycles old |
+
+- `wr_valid`, `wr_commit` and `wr_abort` come at least 8 cycles apart from each other.
+- A record of $n$ body words needs $n + 1$ places. At least $2^{\text{ADDR\_BITS}} - 4$ places are usable. A record that does not fit when one of its words or its header arrives is dropped as a whole, with one `dropped` pulse at its `wr_commit`. The records before it stay intact, and the next record starts afresh.
+- A committed record can be read at most 16 cycles later. With `rd_ready = 1`, at least one word comes every 4 cycles.
+
+### 5.6 `or25_block_recorder` and `or25_capture`
+
+They turn control blocks and frames into records for `or25_record_fifo`. Models: `block_record` and `capture_record`.
+
+**Source:** `ORIGINAL`
+
+| Module | Input | Setting | Record |
+| :--- | :--- | :--- | :--- |
+| `or25_block_recorder` | `wr_valid`, `wr_idx`, `wr_data`, `blk_valid`, `blk_err_mask`, `blk_crc_ok` of `or25_block_sync` | `run_en` | `block_record`, one for each `blk_valid` |
+| `or25_capture` | All `byte_*` and `frame_*` outputs of `or25_frame_lock` and `lost` | `run_streaming`, `run_packet`, `run_control` | `capture_record`, one for each `frame_end` |
+
+- Outputs of both: `rec_valid`, `rec_data`, `rec_commit`, `rec_header`, `rec_abort`, with the names and rules of the write side of `or25_record_fifo`.
+- The sequence number starts at 0 after reset and goes up by 1 with each `blk_valid` or `frame_end`, also if nothing is recorded, so gaps show lost records.
+- In `or25_capture` the settings are looked at once per frame, at `byte_idx = 0`, so that a record is never a mix. After a line code error the record has the header only: the body words already written are given up with `rec_abort`, and the header follows.
+- A record is complete at most 500 cycles after its `blk_valid` or `frame_end`. Writes for the next block may come right after `blk_valid`, so `or25_block_recorder` needs room for two blocks.
+- Frames that began before a reset or before the lock was gained give no record. `lost` gives up the current frame.
+
+### 5.7 `or25_async_fifo`
+
+Small FIFO between two clocks.
+
+**Source:** `ORIGINAL`
+
+| Port or parameter | Direction | Width | Meaning |
+| :--- | :---: | :---: | :--- |
+| `WIDTH`, `ADDR_BITS` | parameter | | Depth is $2^{\text{ADDR\_BITS}}$ words |
+| `wr_clk`, `wr_rst` | in | 1 | Write side |
+| `wr_valid`, `wr_data`, `wr_ready` | in, in, out | 1, `WIDTH`, 1 | A word is stored in each cycle with `wr_valid` and `wr_ready` |
+| `rd_clk`, `rd_rst` | in | 1 | Read side |
+| `rd_valid`, `rd_data`, `rd_ready` | out, out, in | 1, `WIDTH`, 1 | As in section 5.5 |
+
+- The clocks have no fixed relation. Pointers cross as Gray code through two registers.
+- Both resets are applied together: each side's reset is held until the other side has seen it. While a side is in reset, its `wr_ready` or `rd_valid` is 0.
+- `sim/formal/fifo_proof.sby` proves for `or25_async_fifo` and `or25_record_fifo` that no word is lost, repeated or changed, and that records stay whole.
