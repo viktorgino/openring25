@@ -201,7 +201,7 @@ The Orchestrator tracks progress by checking off these milestones sequentially. 
 ### Phase 4: C++20 Host Driver & Clean-Room Network Stack
 
 * \[x\] Implement C++20 `libopenring25` core driver (`-fno-exceptions -fno-rtti` safe) under namespace `openring25::`, wrapping PeakRDL-generated headers with `std::span` and type-safe register accessors.
-* \[ \] Build a native C++ Verilator virtual-SPI transport shim so `libopenring25` unit tests (Catch2/GoogleTest) run directly against the compiled RTL in CI.
+* \[x\] Build a native C++ Verilator virtual-SPI transport shim so `libopenring25` unit tests (Catch2/GoogleTest) run directly against the compiled RTL in CI.
 * \[x\] Implement clean-room Timing Master/Slave initialization, node discovery, and synchronous channel allocation. Limits in `specs/host_driver.md` section 1: discovery only by listening, and only this node's own slots. Asking other nodes needs a transmit path for the control channel, which stays blocked until the open questions in `specs/control_channel.md` section 8 are answered.
 * \[x\] Add passive sniffer mode and Wireshark Lua dissector for debugging.
 
