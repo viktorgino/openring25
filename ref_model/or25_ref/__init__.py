@@ -48,6 +48,7 @@ from .control import (
     crc16_ccitt_false,
     delivery_result,
 )
+from .forward import filler_frame, forward_frame
 from .frame import (
     ASSUMED_FRAME_PROFILE,
     BD_MAX,
@@ -131,6 +132,8 @@ __all__ = [
     "crc16_ccitt_false",
     "delivery_result",
     "encode_preamble",
+    "filler_frame",
+    "forward_frame",
     "load_frame_format_spec",
     "match_preamble",
     "slip_to_ppm",

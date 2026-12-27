@@ -2,7 +2,7 @@
 # OpenRing25 Gateware Module Contracts
 
 **Document ID:** `OR25-SPEC-GW-001`  
-**Revision:** `1.1.0`  
+**Revision:** `1.2.0`  
 
 This document defines the ports and the timing of each gateware module, so that tests and RTL can be written independently. What a module computes is defined by the other documents in `/specs` and by the reference model in `ref_model/or25_ref`. If this document and the model disagree, neither is right by default: stop and ask.
 
@@ -157,9 +157,25 @@ These modules contain iCE40 primitives. `clk_fast` and `clk_sys` come from the s
 
 | Module | Ports | Function |
 | :--- | :--- | :--- |
-| `or25_rx_io` | in `clk_fast`, `clk_sys`; inout `pin_rx` (only read, the port of the cell is an inout); out `rx_q[3:0]`, `pin_test` | Samples the receiver pin on both edges of `clk_fast`. `rx_q` changes with `clk_sys` and holds 4 samples in a row, the oldest in `rx_q[3]`. No sample is lost or repeated. `pin_test` repeats the samples at the full rate, with a constant delay. All delays are at most 8 UIs. |
-| `or25_tx_io` | in `clk_fast`, `clk_sys`, `tx_ui`; out `pin_tx` | Sends `tx_ui` (changes with `clk_sys`) to the pin with a constant delay of at most 8 UIs. The last register is in the I/O cell and runs on `clk_fast`. |
+| `or25_rx_io` | in `clk_fast`, `clk_sys`; inout `pin_rx` (only read, the port of the cell is an inout); out `rx_q[3:0]`, `fast_rise`, `fast_fall`, `pin_test` | Samples the receiver pin on both edges of `clk_fast`. `rx_q` changes with `clk_sys` and holds 4 samples in a row, the oldest in `rx_q[3]`. No sample is lost or repeated. `pin_test` repeats the samples at the full rate, with a constant delay. All delays are at most 8 UIs. `fast_rise` and `fast_fall` are the same samples as pairs that change with `clk_fast`, `fast_rise` being the older one. They are for the bypass. |
+| `or25_tx_io` | in `clk_fast`, `clk_sys`, `mode[1:0]`, `tx_ui`, `fast_rise`, `fast_fall`; out `pin_tx` | Drives the transmitter pin as section 2.7 says |
 | `or25_clk` | in `clk_ref`; out `clk_fast`, `clk_sys`, `pll_lock` | The PLL with the settings of `clocking_cdr.md` section 2.2 for a reference of $512 \cdot f_s$ |
+
+### 2.7 Transmitter Pin and Ring Bypass, `or25_tx_io`
+
+**Source:** `ORIGINAL`
+
+| `mode` | Pin |
+| :---: | :--- |
+| 0, 3 | Dark (0) |
+| 1 | Bypass: repeats the samples of the receiver pin, 4 per UI, `phy_layer.md` section 6.2 |
+| 2 | `tx_ui`, 1 UI per `clk_sys` cycle |
+
+- `mode` and `tx_ui` change with `clk_sys`, `fast_rise` and `fast_fall` with `clk_fast`. The last register is in the I/O cell and runs on `clk_fast`, with DDR output.
+- **Bypass delay:** constant, at most 4 UIs from the receiver pin to the transmitter pin. This includes `or25_rx_io`.
+- **Delay of `tx_ui`:** constant, at most 4 UIs. A UI lasts exactly two periods of `clk_fast` on the pin.
+- A change of `mode` takes effect within 4 UIs and no light comes from a source that neither the old nor the new mode selects. Pulses may be cut at that moment.
+- The pin is dark from time 0 in simulation, even if `tx_ui`, `fast_rise` and `fast_fall` are X while `mode` is 0. The internal copy of `mode` starts as 0.
 
 ## 3. Top Level, `or25_top`
 
@@ -172,3 +188,116 @@ The ports have the names in `hw/pins.pcf`. The top level grows with the gateware
 - `led_red_n` is on while the PLL is locked and `fot_rx_status` reports no light.
 - Both LEDs are off (1) while the PLL is not locked, also if `clk_sys` has stopped. The LED pins are open drain in hardware, so 1 means released. `nextpnr-ice40` has no `SB_IO_OD` cell, so they are plain outputs.
 - The reset for `clk_sys` is held while the PLL is not locked, and released in step with `clk_sys`.
+
+## 4. Framing, `rtl/framing`
+
+`clk` is `clk_sys`. A loss of the PLL lock resets all modules, so the model's `pll_locked = False` has no input here.
+
+### 4.1 `or25_frame_lock`
+
+Finds the frames and decodes them, `clocking_cdr.md` section 4. Model: `Or25FrameLockFsm` with a `FrameWireProfile`. In each cycle the model takes the UIs of that cycle, `in_ui[0]` first.
+
+**Source:** `ORIGINAL`
+
+| Port | Direction | Width | Meaning |
+| :--- | :---: | :---: | :--- |
+| `clk`, `rst` | in | 1 | |
+| `in_n`, `in_ui`, `in_pre0`, `in_pre1` | in | 2 each | Outputs of `or25_preamble` |
+| `cfg_k_lock`, `cfg_k_loss` | in | 4 each | 1 to 15. Default 3. |
+| `cfg_los_timeout` | in | 8 | 2 to 255. Default 64. |
+| `cfg_msb_first`, `cfg_parity_bd` | in | 1 each | `FrameWireProfile` |
+| `state` | out | 2 | `FrameLockState` after this cycle |
+| `locked` | out | 1 | The model's `frame_locked` after this cycle |
+| `checkpoint` | out | 1 | A UI of this cycle had `ui_cnt = 7`, and the model was locked after it. For `or25_pfd`. |
+| `lost` | out | 1 | The model gave the result for leaving `LOCKED` |
+| `pos_n` | out | 2 | Number of UIs of this cycle after which the model was locked |
+| `pos_ui` | out | 2 | These UIs, `pos_ui[0]` first. Unused bits are 0. |
+| `pos_cnt` | out | 10 | Position in the frame (`ui_cnt`) of `pos_ui[0]`. 0 if `pos_n` is 0. |
+| `byte_valid` | out | 1 | A byte of a frame is complete |
+| `byte_idx` | out | 6 | Its number, 0 to 63, else 0 |
+| `byte_data` | out | 8 | Its value, else 0. Byte 0 is the boundary descriptor in bits 3 to 0, bits 7 to 4 are 0. Byte 63 is the status field in bits 7 to 1 and the parity bit in bit 0. The bit order setting is already applied. |
+| `frame_end` | out | 1 | The model gave the result for a completed frame |
+| `frame_pre` | out | 2 | Preamble type of this frame, `PRE_NONE` if it was not recognised |
+| `frame_bmc_ok`, `frame_parity_ok` | out | 1 each | `bmc_ok` and `parity_ok` of the result |
+| `frame_bd` | out | 4 | Boundary descriptor of this frame |
+
+- Latency: at most 3, equal for all outputs. Idle value: 0. `state` starts as `UNLOCKED`, which is 0.
+- Byte $b$ is reported with the UI at position $16b + 15$, only while locked. Byte 63 comes together with `frame_end`.
+- After a line code error, the bytes from there to the end of the frame and `frame_bd` may have any value. `byte_valid` and `byte_idx` go on as usual.
+- `frame_pre`, `frame_bmc_ok`, `frame_parity_ok` and `frame_bd` are valid with `frame_end`. In other cycles they are 0.
+- Two UIs in one cycle can cause two events. If `lost` comes together with `byte_valid` or `frame_end`, the byte or frame was completed first.
+
+### 4.2 `or25_ring_monitor`
+
+Decides whether the lock is stable and the ring closed, `phy_layer.md` section 6.4. Model: `Or25RingMonitor`.
+
+**Source:** `ORIGINAL`
+
+| Port | Direction | Width | Meaning |
+| :--- | :---: | :---: | :--- |
+| `clk`, `rst` | in | 1 | |
+| `frame_end`, `lost`, `frame_pre`, `frame_bmc_ok`, `frame_parity_ok`, `frame_bd` | in | 1, 1, 2, 1, 1, 4 | From `or25_frame_lock` |
+| `cfg_n_stable` | in | 14 | 1 to 16383. Default 4096. |
+| `lock_stable` | out | 1 | The model's `lock_stable` |
+| `bd_valid`, `bd` | out | 1, 4 | The model's `boundary_descriptor`. `bd_valid = 0` stands for `None`, and `bd` is then 0. |
+| `ring_closed` | out | 1 | The model's `ring_closed` |
+
+- Latency: at most 2, equal for all outputs. Idle value: 0.
+- If `frame_end` and `lost` come together, the frame counts first.
+
+### 4.3 `or25_block_sync`
+
+Collects 16 frames into a control block, `control_channel.md` sections 3 and 5. Model: `Or25BlockSyncFsm` with a `ControlWireProfile`. `frame_err` of the model is a missing `frame_bmc_ok` or `frame_parity_ok`.
+
+**Source:** `ORIGINAL`. The CRC parameters are `ASSUMED` and therefore settings.
+
+| Port | Direction | Width | Meaning |
+| :--- | :---: | :---: | :--- |
+| `clk`, `rst` | in | 1 | |
+| `byte_valid`, `byte_idx`, `byte_data`, `frame_end`, `lost`, `frame_pre`, `frame_bmc_ok`, `frame_parity_ok` | in | 1, 6, 8, 1, 1, 2, 1, 1 | From `or25_frame_lock` |
+| `cfg_k_miss` | in | 4 | 1 to 15. Default 3. |
+| `cfg_crc_poly`, `cfg_crc_init`, `cfg_crc_xorout` | in | 16 each | `Crc16Params` |
+| `cfg_crc_refin`, `cfg_crc_refout` | in | 1 each | `Crc16Params` |
+| `cfg_crc_first`, `cfg_crc_last` | in | 5 each | First and last covered byte, 0 to 25, first not above last |
+| `block_locked` | out | 1 | The model's `block_locked` |
+| `frame_index` | out | 4 | The model's `frame_index` |
+| `wr_valid`, `wr_idx`, `wr_data` | out | 1, 5, 8 | One byte of the block, to be stored at `wr_idx` |
+| `blk_valid` | out | 1 | A block is complete: the model returned a block |
+| `blk_err_mask` | out | 16 | `last_block_frame_err_mask`, valid with `blk_valid` |
+| `blk_crc_ok` | out | 1 | The CRC fits, valid with `blk_valid` |
+| `align_err`, `block_err`, `start_miss` | out | 1 each | Pulse when the model's counter of that name goes up |
+
+- The content of the block is what the last write to each of the 32 places before `blk_valid` stored. Writes for the next block come after `blk_valid`, never in the same cycle. Bytes that will not become part of a block may also be written.
+- All outputs that belong to a frame come within 64 cycles after its `frame_end`, and frames are at least 512 cycles apart. Within that time `block_locked` and `frame_index` may change in any order. Afterwards they equal the model's. The pulses come once per event. Idle value of all outputs: 0.
+- `lost` is handled after a `frame_end` of the same cycle or of the 64 cycles before it, with the results of that frame still delivered.
+
+### 4.4 `or25_forward`
+
+Regenerates the received frames with the local clock, `phy_layer.md` section 6.2 and `clocking_cdr.md` section 6.2. Contains the elastic buffer of 32 UIs and one `or25_bmc_tx`. Model: `forward_frame` and `filler_frame`.
+
+The buffer has one place for each position modulo 32. The receive side writes the UI at position $p$ to place $p \bmod 32$, and the transmit side reads by `ui_cnt`. The distance between both is set by `cfg_target_offset` of `or25_pfd`, and the clock loop keeps it.
+
+**Source:** `ORIGINAL`
+
+| Port | Direction | Width | Meaning |
+| :--- | :---: | :---: | :--- |
+| `clk`, `rst` | in | 1 | |
+| `en` | in | 1 | Send frames. Looked at only in cycles with `ui_cnt = 0`, as in `or25_tx_frame`. |
+| `ui_cnt` | in | 10 | Local frame counter, as in `or25_tx_frame` |
+| `locked`, `pos_n`, `pos_ui`, `pos_cnt` | in | 1, 2, 2, 10 | From `or25_frame_lock` |
+| `cfg_pre_frame` | in | 8 | Preamble of filler frames, as in section 2.2 |
+| `cfg_msb_first`, `cfg_parity_bd` | in | 1 each | `FrameWireProfile` |
+| `ins_req` | out | 1 | Set for one cycle to ask whether a byte is to be changed |
+| `ins_idx` | out | 6 | Number of the byte, 1 to 62. Valid with `ins_req`, else 0. |
+| `ins_mask`, `ins_data` | in | 8 each | Bits set in `ins_mask` are replaced by the bits of `ins_data` |
+| `forwarding` | out | 1 | The frame being sent is a received one, not a filler frame |
+| `tx_ui` | out | 1 | As in section 2.3 |
+
+- **Lag:** if UI $p$ comes in cycle $k$ on `pos_ui`, the cycle with `ui_cnt` $= p$ is cycle $k + g$. The module works for every lag $g$ from 3 to 27, also when it changes within a frame.
+- UI number $n$ of the sent frame is the result for the cycle with `ui_cnt = n`. Latency of `tx_ui`: at most 4.
+- A frame is forwarded if `locked` was 1 in every cycle from the one that delivered its UI 0 to the one with `ui_cnt = 0`. Otherwise a filler frame is sent. In both cases `prev_tx` is the last UI sent.
+- If `locked` goes to 0 while a frame is being forwarded, in or before the cycle with `ui_cnt = 1020`, the frame goes on with valid line code and arbitrary bits, and its parity bit is wrong for the bits sent. If `locked` goes to 0 later in the frame, the parity bit may be right or wrong.
+- `ins_req` follows the rules of `byte_req` in `or25_tx_frame`: visible after edge $k$ means that `ins_mask` and `ins_data` are sampled by edge $k + 2$. The request for byte $b$ is visible after the edge that samples `ui_cnt` $= 16b - 16$ or a later one. Each forwarded frame asks for bytes 1 to 62 once each, in this order. Filler frames ask for nothing.
+- The bit order setting applies to `ins_mask` and `ins_data`, as in the model.
+- `en`, dark frames and jumps of `ui_cnt` work as in `or25_tx_frame`.
+- `forwarding` changes at most 4 cycles after the cycle with `ui_cnt = 0`. It is 0 while dark.
