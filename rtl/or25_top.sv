@@ -109,11 +109,13 @@ module or25_top (
     // ---- Receive path ----
     logic [3:0] rx_q;
     logic [1:0] cdr_n, cdr_ui, pre0, pre1;
+    logic       unused_fast_rise, unused_fast_fall;
     logic       unused_early, unused_late, unused_jog;
     logic [1:0] unused_n, unused_ui;
 
     or25_rx_io rx_io (
-        .clk_fast, .clk_sys, .pin_rx(fot_rx), .rx_q, .pin_test(rx_test)
+        .clk_fast, .clk_sys, .pin_rx(fot_rx), .rx_q,
+        .fast_rise(unused_fast_rise), .fast_fall(unused_fast_fall), .pin_test(rx_test)
     );
     or25_cdr cdr (
         .clk(clk_sys), .rst, .rx_q,

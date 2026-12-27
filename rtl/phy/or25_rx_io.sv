@@ -7,6 +7,8 @@ module or25_rx_io (
     input  wire        clk_sys,
     inout  wire        pin_rx,  // only read: the port of the cell is an inout
     output logic [3:0] rx_q,
+    output wire        fast_rise,  // the same samples in pairs, for the bypass
+    output wire        fast_fall,
     output wire        pin_test
 );
     // In all cells, 1'bz marks a clock input as not connected. A constant 0 would take up a
@@ -45,6 +47,9 @@ module or25_rx_io (
         fall2 <= fall1;
     end
     always_ff @(posedge clk_sys) rx_q <= {rise2, fall2, rise1, fall1};
+
+    assign fast_rise = rise1;
+    assign fast_fall = fall1;
 
     // Copy for the test pin. The cell takes the second value of a pair half a period after the
     // first one, when the registers here have already moved on, so that value needs one register

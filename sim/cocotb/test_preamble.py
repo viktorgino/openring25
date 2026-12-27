@@ -14,8 +14,12 @@ from or25_stim import (
     PRE_BLOCK,
     PRE_FRAME,
     PRE_NONE,
+    Ui,
     encode_frames,
+    pack,
     random_frame,
+    random_sizes,
+    split,
 )
 from or25_tb import Bench, compare, measure_latency
 
@@ -23,7 +27,6 @@ from or25_ref import PREAMBLE_WAVEFORMS, PreambleType, match_preamble
 
 OUTPUTS = ("out_n", "out_ui", "out_pre0", "out_pre1")
 MAX_LATENCY = 4
-Ui = tuple[int, ...]
 
 
 def to_byte(uis: Ui) -> int:
@@ -61,25 +64,6 @@ def model_outputs(cycles: list[Ui], settings: tuple[int, int, int]) -> list[tupl
                 types[i] = find_type(history, settings)
         rows.append((len(uis), pack(uis), *types))
     return rows
-
-
-def pack(uis: Ui) -> int:
-    return sum(ui << i for i, ui in enumerate(uis))
-
-
-def split(uis: Ui, sizes: Iterator[int]) -> list[Ui]:
-    """Distribute UIs over cycles with 0, 1 or 2 UIs each."""
-    cycles, position = [], 0
-    while position < len(uis):
-        size = next(sizes)
-        cycles.append(tuple(uis[position : position + size]))
-        position += size
-    return cycles
-
-
-def random_sizes(rng: random.Random, weights: tuple[int, int, int] = (1, 2, 1)) -> Iterator[int]:
-    while True:
-        yield from rng.choices((0, 1, 2), weights, k=100)
 
 
 async def check(

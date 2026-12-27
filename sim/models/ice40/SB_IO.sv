@@ -40,7 +40,12 @@ module SB_IO #(
                 assign PACKAGE_PIN = 1'bz;
             end
             4'b0100: begin : g_ddr
-                assign PACKAGE_PIN = OUTPUT_CLK ? out_rise : out_fall;
+                // Late by two delta cycles, so that the registers have their new values. Without
+                // this, a zero-width glitch reaches a second node that samples at that moment.
+                logic clk_1 = 1'b0, clk_2 = 1'b0;
+                always @(OUTPUT_CLK) clk_1 <= OUTPUT_CLK;
+                always @(clk_1) clk_2 <= clk_1;
+                assign PACKAGE_PIN = clk_2 ? out_rise : out_fall;
             end
             4'b0101: begin : g_reg
                 assign PACKAGE_PIN = out_rise;

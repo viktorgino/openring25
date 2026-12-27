@@ -20,6 +20,7 @@ from rtl_sources import rtl_sources  # noqa: E402  (needs the path above)
 
 
 MODELS = REPO_ROOT / "sim" / "models" / "ice40"
+WRAPPERS = REPO_ROOT / "sim" / "cocotb" / "hdl"
 
 
 def _netlist(toplevel: str, build_dir: pathlib.Path) -> list[pathlib.Path]:
@@ -50,13 +51,19 @@ def _netlist(toplevel: str, build_dir: pathlib.Path) -> list[pathlib.Path]:
 def run(toplevel: str, test_file: str, *, prefix: str = "", netlist: bool = False) -> None:
     """Run the @cocotb.test functions of test_file (pass __file__) on the module toplevel.
 
+    toplevel: a module of the design, or a wrapper in sim/cocotb/hdl.
     prefix: run only the tests whose names start with it, for files with several modules.
     netlist: test the result of the synthesis instead of the RTL.
     """
     build_dir = REPO_ROOT / "sim" / "build" / (toplevel + ("_netlist" if netlist else ""))
+    if netlist:
+        sources = _netlist(toplevel, build_dir)
+    else:
+        parts = (rtl_sources(), sorted(MODELS.glob("*.sv")), sorted(WRAPPERS.glob("*.sv")))
+        sources = [path for part in parts for path in part]
     runner = get_runner("icarus")
     runner.build(
-        sources=_netlist(toplevel, build_dir) if netlist else [*rtl_sources(), *sorted(MODELS.glob("*.sv"))],
+        sources=sources,
         hdl_toplevel=toplevel,
         build_args=["-Wall", "-Wno-timescale"],
         build_dir=build_dir,
