@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Top level for iCESugar with the PHY add-on, specs/gateware.md section 3. So far it receives
-// and shows with the LEDs what it sees. Port names and pins: hw/pins.pcf.
+// and shows with the LEDs what it sees. It does not set up the Si5351A yet, so clk_ref must be
+// started by something else. Port names and pins: hw/pins.pcf.
 `default_nettype none
 
 module or25_top (
@@ -16,7 +17,7 @@ module or25_top (
     input  wire hspi_cs_n,
     input  wire hspi_sck,
     input  wire hspi_mosi,
-    output wire hspi_miso,
+    inout  wire hspi_miso,
     output wire hspi_irq_n,
     // I2S
     output wire i2s_lrclk,
@@ -34,13 +35,29 @@ module or25_top (
     // A constant, not a transmitter with a constant input: nothing in this design can light up
     // a ring while wire-level values are only assumed (specs/SOURCES.md section 1, rule 4)
     assign fot_tx     = 1'b0;
-    assign hspi_miso  = 1'bz;
     assign hspi_irq_n = 1'b1;
     assign uart_tx    = 1'b1;
     assign i2s_lrclk  = 1'b0;
     assign i2s_sdout  = 1'b0;
     assign i2s_bclk   = 1'b0;
     assign i2s_mclk   = 1'b0;
+
+    // Released pins need a cell of their own: Yosys turns a plain 1'bz into a driven 0
+    wire [1:0] unused_miso;
+    SB_IO #(
+        .PIN_TYPE(6'b1010_01)
+    ) io_miso (
+        .PACKAGE_PIN(hspi_miso),
+        .LATCH_INPUT_VALUE(1'b0),
+        .CLOCK_ENABLE(1'b1),
+        .INPUT_CLK(1'bz),
+        .OUTPUT_CLK(1'bz),
+        .OUTPUT_ENABLE(1'b0),
+        .D_OUT_0(1'b0),
+        .D_OUT_1(1'b0),
+        .D_IN_0(unused_miso[0]),
+        .D_IN_1(unused_miso[1])
+    );
 
     wire [3:0] unused_i2c;
     SB_IO #(

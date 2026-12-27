@@ -197,6 +197,7 @@ The Orchestrator tracks progress by checking off these milestones sequentially. 
 * \[x\] Implement & verify `rtl/phy/`: Biphase TX, 4x/8x oversampling RX, preamble violation detector, and PFD error output.
 * \[ \] Implement & verify `rtl/framing/`: Frame lock FSM, 16-frame block counter, deterministic ring bypass.
 * \[ \] Implement & verify `rtl/channels/`: Sync quadlet-to-I2S/TDM router, Control channel 16-frame FIFO, Async packet FIFO.
+* \[ \] Implement & verify the clock start-up and tracking: set up the `Si5351A` over I2C from `SB_HFOSC`, then follow the ring as TimingSlave. Without it the board has no `clk_ref`.
 * \[ \] Close timing in `nextpnr-ice40` at $\ge 49.152\text{ MHz}$ and pass full Cocotb regression against `ref_model`.
 
 ### Phase 4: C++20 Host Driver & Clean-Room Network Stack

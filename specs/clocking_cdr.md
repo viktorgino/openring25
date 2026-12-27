@@ -2,7 +2,7 @@
 # OpenRing25 Clocking, Digital CDR, and Timing Recovery Specification (`or25_cdr`)
 
 **Document ID:** `OR25-SPEC-CDR-001`  
-**Revision:** `1.9.0`  
+**Revision:** `1.9.1`  
 **Status:** Baseline Clean-Room Specification  
 
 ## 1. Scope and Compatibility
@@ -22,7 +22,7 @@ This document describes how OpenRing25 recovers and generates clocks. Unless mar
 Lattice `iCE40UP5K-SG48` fabric logic closes timing reliably at $\ge 49.152\ \text{MHz}$ (`nextpnr-ice40 --freq 49.152`), whereas running full CDR and framing logic at $196.608\ \text{MHz}$ ($4\times$ UI rate) is infeasible on iCE40 fabric. OpenRing25 achieves **$4\times$ oversampling per UI ($8\times$ per data bit)** while keeping 100% of core logic in the **$1\times$ UI fabric clock domain (`clk_sys` = $49.152\ \text{MHz}$ max)** by combining the iCE40 internal PLL with the hardware Double-Data-Rate (DDR) `SB_IO` input flip-flops:
 
 1. **Reference Input (`clk_ref`):** $512 \cdot f_s$ ($24.5760\ \text{MHz}$ at $48.0\ \text{kHz}$; $22.5792\ \text{MHz}$ at $44.1\ \text{kHz}$) — or $256 \cdot f_s$ ($12.2880\ \text{MHz}$ / $11.2896\ \text{MHz}$) — supplied by a local crystal (Timing Master / Sniffer), pullable VCXO, or `Si5351A` clock synthesizer (Timing Slave).
-2. **PLL High-Speed DDR IO Clock (`clk_fast` = $2048 \cdot f_s$):** $98.3040\ \text{MHz}$ ($48.0\ \text{kHz}$) or $90.3168\ \text{MHz}$ ($44.1\ \text{kHz}$). Drives **only** the `FOT_RX` `SB_IO` DDR `INPUT_CLK` (and optional `FOT_TX` DDR `OUTPUT_CLK`) plus a 4-FF 1:2 IO gearbox register adjacent to the IO tile.
+2. **PLL High-Speed DDR IO Clock (`clk_fast` = $2048 \cdot f_s$):** $98.3040\ \text{MHz}$ ($48.0\ \text{kHz}$) or $90.3168\ \text{MHz}$ ($44.1\ \text{kHz}$). Drives **only** the I/O part: the DDR cells of `fot_rx`, `fot_tx` and the test copy `rx_test`, the 1:2 gearbox registers behind `fot_rx`, and the few registers in front of the two outputs.
 3. **DDR Pin Sampling ($4096 \cdot f_s$ effective sample rate):** `SB_IO` configured in DDR registered input mode (`PIN_TYPE = 6'b000000`) captures `D_IN_0` on the rising edge and `D_IN_1` on the falling edge of `clk_fast`, yielding $2 \times 98.3040\ \text{MHz} = 196.6080\ \text{MSa/s}$ ($0.25\ \text{UI} = 5.086\ \text{ns}$ resolution).
 4. **Main Fabric Clock (`clk_sys` = $1024 \cdot f_s = \text{clk\_fast} / 2$):** $49.1520\ \text{MHz}$ ($48.0\ \text{kHz}$) or $45.1584\ \text{MHz}$ ($44.1\ \text{kHz}$), phase-aligned to `clk_fast` via `SB_PLL40_2F_CORE`/`PAD` (`PLLOUT_SELECT_PORTA = "GENCLK"`, `PLLOUT_SELECT_PORTB = "GENCLK_HALF"`) or `SB_PLL40_CORE` + synchronous $\div 2$ FF routed onto a dedicated `SB_GB` global clock buffer. Every `clk_sys` cycle delivers a chronologically ordered 4-sample vector `rx_q[3:0] = {s0, s1, s2, s3}` to the fabric CDR.
 
@@ -38,7 +38,7 @@ flowchart LR
     REF["VCXO / Si5351A / XO\nclk_ref = 512*fs\n(24.576 / 22.5792 MHz)"]
     PLL["iCE40 SB_PLL40_2F\nVCO = 786.432 / 722.5344 MHz"]
     IO["FOT_RX SB_IO (DDR)\nRising + Falling Edges\n196.608 / 180.6336 MSa/s"]
-    GBX["1:2 IO Gearbox\n(4 FFs only)"]
+    GBX["1:2 IO Gearbox\n(few FFs only)"]
     CDR["4x Oversampling CDR,\nFrame Lock & Link Logic\n(clk_sys: 49.152 / 45.1584 MHz)"]
 
     REF --> PLL

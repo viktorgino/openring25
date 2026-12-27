@@ -2,7 +2,7 @@
 # OpenRing25 Gateware Module Contracts
 
 **Document ID:** `OR25-SPEC-GW-001`  
-**Revision:** `1.3.0`  
+**Revision:** `1.3.1`  
 
 This document defines the ports and the timing of each gateware module, so that tests and RTL can be written independently. What a module computes is defined by the other documents in `/specs` and by the reference model in `ref_model/or25_ref`. If this document and the model disagree, neither is right by default: stop and ask.
 
@@ -151,7 +151,7 @@ Phase and frequency detector, `clocking_cdr.md` section 5.1. Model: `Or25PhaseDe
 
 ### 2.6 I/O Modules
 
-These modules contain iCE40 primitives. `clk_fast` and `clk_sys` come from the same PLL, `clk_sys` at half the rate and with aligned edges (`clocking_cdr.md` section 2.1). None of them has a reset, so no register in the way to a pin may start as X in simulation: the transmitter must be provably dark from time 0.
+These modules contain iCE40 primitives. `clk_fast` and `clk_sys` come from the same PLL, `clk_sys` at half the rate and with aligned edges (`clocking_cdr.md` section 2.1). None of them has a reset, so no register in the way to the transmitter pin may start as X in simulation: it must be provably dark from time 0.
 
 **Source:** `ORIGINAL`
 
@@ -182,6 +182,7 @@ These modules contain iCE40 primitives. `clk_fast` and `clk_sys` come from the s
 The ports have the names in `hw/pins.pcf`. The top level grows with the gateware. Until the parts exist:
 
 - `fot_tx` stays dark. There is no way to switch it on, because of rule 4 in `SOURCES.md` section 1.
+- Nothing sets up the `Si5351A`. `clk_ref` must come from a chip that something else has started, otherwise the PLL does not lock and both LEDs stay off.
 - `i2c_scl` and `i2c_sda` are released, `hspi_miso` is not driven, `hspi_irq_n` and `uart_tx` are 1, and the I2S outputs are 0.
 - `rx_test` repeats the received samples.
 - `led_green_n` is on (0) while preambles are being received: it goes on within 8 frames, stays on without flicker, and goes off within 100 frames after the last preamble. Noise can also light it, because there is no frame lock yet.

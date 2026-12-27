@@ -252,3 +252,8 @@ async def leds_go_off_without_a_reference(dut) -> None:
 
 def test_top() -> None:
     run("or25_top", __file__)
+
+
+def test_top_netlist() -> None:
+    """The same tests on the synthesized design, because synthesis can change what a pin does."""
+    run("or25_top", __file__, netlist=True)
