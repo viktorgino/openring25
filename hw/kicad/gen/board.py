@@ -8,7 +8,8 @@
                                                   compare the pins with KiCad's footprints in DIR
 
 The project file (.kicad_pro) also holds the design rules of the board, which KiCad edits. It is
-written only when it is missing, and --check only looks for switched-off rules in it.
+written only when it is missing, and --check only looks for switched-off or weakened rules in it.
+The board itself (.kicad_pcb) comes from layout.py.
 
 Every run also checks the schematic against hw/pins.pcf. hw/README.md explains the circuit.
 """
@@ -49,6 +50,9 @@ OFF_BY_DEFAULT = {"footprint_filter", "four_way_junction", "simulation_model_iss
 # KiCad's default for which pin types may meet: 0 allowed, 1 warning, 2 error, one group per pin type
 PIN_MAP = ("000000100002 020100102222 000000101012 010000112112 000000100002 000000000002 "
            "111110111112 000100100002 021200102222 020100102002 021100102002 222222222222").split()
+# Lowest limits in mm that DRC may use. The board house must be able to make them.
+LIMITS = {"min_clearance": 0.15, "min_track_width": 0.15, "min_copper_edge_clearance": 0.3, "min_hole_clearance": 0.25,
+          "min_hole_to_hole": 0.25, "min_through_hole_diameter": 0.3, "min_via_annular_width": 0.13, "min_via_diameter": 0.5}
 RAILS = {"GND", "+3V3", "+3V3_TX", "+3V3_RX", "+3V3_CLK"}
 CERAMIC = "Ceramic X5R or X7R, 10 V or more"
 FILTER_COIL = "1 uH, 100 mA or more, 0.6 to 1.0 ohm"
@@ -223,7 +227,7 @@ def files(s: Sheet) -> dict[str, str]:
     out = {f"{PROJECT}.kicad_sch": s.schematic(), f"{LIB}.kicad_sym": s.library(), "sym-lib-table": table,
            f"{PROJECT}.kicad_pro": json.dumps(project, indent=2) + "\n", "bom.csv": bom(s), **footprint.files()}
     licence = "SPDX-License-Identifier: CERN-OHL-S-2.0\n"
-    return out | {name + ".license": licence for name in out}
+    return out | {name + ".license": licence for name in (*out, f"{PROJECT}.kicad_pcb")}   # layout.py writes the board
 
 
 def check_pcf(s: Sheet, text: str) -> list[str]:
@@ -256,7 +260,7 @@ def check_netlist(s: Sheet, text: str) -> list[str]:
 
 
 def check_project(text: str) -> list[str]:
-    """No ERC or DRC rule may be switched off, and no single violation excluded."""
+    """No ERC or DRC rule may be switched off or weakened, and no single violation excluded."""
     project = json.loads(text)
     errors = []
     for part in (project.get("erc", {}), project.get("board", {}).get("design_settings", {})):
@@ -268,6 +272,10 @@ def check_project(text: str) -> list[str]:
             errors.append(f"{PROJECT}.kicad_pro allows pin connections that KiCad reports by default")
         if part.get("erc_exclusions") or part.get("drc_exclusions"):
             errors.append(f"{PROJECT}.kicad_pro excludes single violations")
+    rules = project.get("board", {}).get("design_settings", {}).get("rules")
+    if rules is not None:   # missing until the board exists
+        errors += [f"{PROJECT}.kicad_pro sets {rule} to {rules.get(rule)}, below {limit} mm"
+                   for rule, limit in LIMITS.items() if rules.get(rule, 0) < limit]
     return errors
 
 

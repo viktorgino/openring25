@@ -42,7 +42,7 @@ SYMBOLS = [
     _two_pin("FERRITE", "FB", [rect(-1.016, 2.54, 1.016, -2.54, "outline")], description="Ferrite bead"),
     Symbol("TESTPOINT", "TP", [("1", "1", "passive", 0, 0, 90, 1.27)],
            [["circle", ["center", 0.0, 2.032], ["radius", 0.762], STROKE, NOFILL]], (1.27, 3.302), (1.27, 1.27),
-           show_names=False, show_numbers=False, left=True, description="Test point"),
+           show_names=False, show_numbers=False, left=True, in_bom=False, description="Test point"),
     Symbol("CRYSTAL_4PAD", "Y",
            [("1", "1", "passive", -5.08, 0, 0, 2.54), ("3", "3", "passive", 5.08, 0, 180, 2.54),
             ("2", "GND", "passive", -2.54, -5.08, 90, 2.54), ("4", "GND", "passive", 2.54, -5.08, 90, 2.54)],

@@ -11,8 +11,10 @@ Source IDs such as `OPHYAN` are listed in [specs/SOURCES.md](../specs/SOURCES.md
 | [kicad/openring25.kicad_sch](kicad/openring25.kicad_sch) | Schematic, KiCad 9. Generated, do not edit. |
 | [kicad/bom.csv](kicad/bom.csv) | Parts list. Generated, do not edit. |
 | [kicad/or25.pretty](kicad/or25.pretty) | Footprints of the transceiver and the Pmod header. Generated, do not edit. |
+| [kicad/openring25.kicad_pcb](kicad/openring25.kicad_pcb) | Board layout. Written by `layout.py` until somebody changes it by hand. |
 | [kicad/gen/board.py](kicad/gen/board.py) | The circuit. Change this, run it, and commit the result. |
 | [kicad/gen/footprint.py](kicad/gen/footprint.py) | The dimensions of these footprints |
+| [kicad/gen/layout.py](kicad/gen/layout.py) | Positions of the parts, and the router |
 
 ## Status
 
@@ -21,7 +23,7 @@ Source IDs such as `OPHYAN` are listed in [specs/SOURCES.md](../specs/SOURCES.md
 | Pinout | Done. Routed and met timing with a test design. The real gateware must confirm it in Phase 3. |
 | Schematic | Done. Passes ERC and the netlist check. Not built or measured yet. |
 | Transceiver footprint | Done, from TE customer drawing C-2141577 revision B2 (`TECD`). Not tried with a real part yet. |
-| Board layout | Not started. Needs `[HUMAN_REVIEW_REQUIRED]` before ordering. |
+| Board layout | Routed. Passes DRC and matches the schematic. `[HUMAN_REVIEW_REQUIRED]` before ordering. |
 
 ## What to buy
 
@@ -51,7 +53,7 @@ Source IDs such as `OPHYAN` are listed in [specs/SOURCES.md](../specs/SOURCES.md
 - **U4 buffers the transmitter data.** The iCESugar has series resistors on its PMOD signals. Its schematic gives no value; on a photo of a v1.3 board they are marked 330, which is 33 Ohm. With 200 Ohm and 12 pF the edges would take about 5.3 ns, more than the 0.23 UI (4.7 ns at 48 kHz) that SP1 allows. U4 may delay rising and falling edges differently, and its data sheet gives no limit for that. SP1 allows 0.47 ns of average pulse width distortion, so this must be measured.
 - **U3 buffers the receiver data.** The receiver output may see at most 10 pF (`AFBR` p. 7), and the connector and wiring to the FPGA would exceed that.
 - **U5 is an unfitted option.** SP1 allows 92 ps RMS jitter at 48 kHz. By its data sheet limit (0.05 UI peak-to-peak, `ICE40UP` Table 4.22), the FPGA's PLL alone may use about 68 ps, if `fot_tx` is registered on `clk_fast`. On `clk_sys` it would be about 137 ps. The Si5351A adds to this. If a measurement shows too much jitter, U5 can retime the data with the clock straight from the Si5351A. If that clock stops, U5 can leave the light on, so it must not be used on a ring until that is solved.
-- **J2 allows a capture without an FPGA.** Connect ground to pin 2, the supply to pin 6, and a logic analyser to pin 1 (data) and pin 3 (`STATUS`). Then switch the supply on: 3.2 to 3.46 V, current limit 150 mA. The transmitter stays dark in this case. Never supply pin 6 while the board is plugged in.
+- **J2 allows a capture without an FPGA.** The names printed next to it are `RX` (data), `STA` (`STATUS`), `TST` (`rx_test` from the FPGA), `GND` and `3V3`. Connect ground to pin 2, the supply to pin 6, and a logic analyser to pin 1 (data) and pin 3 (`STATUS`). Then switch the supply on: 3.2 to 3.46 V, current limit 150 mA. The transmitter stays dark in this case. Never supply pin 6 while the board is plugged in.
 - **C14, R13 and the resistance of L1 and L2 damp the supply filters.** Without them, connecting a live 3.3 V supply could push the clock supply to between 4.4 and 5.5 V in a simulation, and the Si5351A tolerates 3.8 V (`SI5351` Table 13). With the parts in the BOM the simulated peak is at most 3.78 V. That holds for a 3.3 V supply; at 3.46 V it can reach 3.96 V. So this is only a safety net: plug the board in with USB disconnected, and switch a bench supply on only after connecting it.
 
 The pin table comes from TE's specification (`TE114` p. 6). The electrical values come from Avago's data sheet (`AFBR`), because the drawing says that this part contains the AFBR-1012 and AFBR-2012 (`TECD` note 13).
@@ -62,6 +64,15 @@ The pin table comes from TE's specification (`TE114` p. 6). The electrical value
 - The drawing gives the size and position of the pins, not of the holes, except for the 1.8 mm boardlock holes. The other holes are our choice. The largest allowed pin or shield post still fits when it is 0.2 mm off in both directions. TE allows 0.25 mm in each direction, so a part at both limits at once needs a slightly bent pin.
 - The four shield posts and the two boardlocks are one piece of metal. All six are plated and grounded, pad name `SH`.
 - The line on the `Dwgs.User` layer is the board edge. The front of the connector stands 0.5 mm over it.
+
+### Board layout
+
+- **Size:** 60.2 x 27 mm, four layers. All parts are on the top side.
+- **Layers:** signals with ground around them; an unbroken ground plane; 3.3 V, which becomes ground from 28 mm beyond J1, so that no unfiltered supply runs under the transceiver; ground with a few slow signals.
+- **Stack-up to order:** 1.6 mm, with about 0.2 mm between the top layer and the ground plane. The 0.33 mm data and clock lines are then about 50 Ohm. This is a calculation, so compare it with the board house's own impedance calculator.
+- **Limits used:** tracks and gaps 0.15 mm, vias 0.6 mm with a 0.3 mm hole.
+- **H1** takes an M3 screw and a standoff, because the add-on otherwise hangs on the Pmod header while the fibre pulls at the other end. The standoff's length has to be measured on the real iCESugar.
+- **C3 and C5 are about 5 mm from the pins they serve**, not 3 mm, because the shield is in the way. A wide copper area joins them to the pins.
 
 ### Supply budget at 3.3 V
 
@@ -89,7 +100,7 @@ The aim is to keep the transmitter's switching current and the digital noise out
 **Supplies**
 
 5. The transmitter, the receiver and the clock each have their own filter (L1, L2, FB1). Never share a filtered supply or join two of them.
-6. Place C3 and C5 within about 3 mm of their supply pin, on the same side, with their own ground vias. The 10 uF capacitors go right behind them.
+6. Place C3 and C5 as close to their supply pin as the shield allows, about 5 mm, on the same side, with their own ground vias. The 10 uF capacitors go right behind them.
 7. Keep L1 and L2 at least 10 mm apart or at right angles to each other, so that they do not couple.
 8. Route the filtered supplies as short, wide copper areas on the top layer. Do not run them under the receiver data line.
 
@@ -139,8 +150,15 @@ python3 hw/kicad/gen/board.py --check --footprints /usr/share/kicad/footprints  
 kicad-cli sch erc --severity-all --exit-code-violations hw/kicad/openring25.kicad_sch
 kicad-cli sch export netlist -o build/openring25.net hw/kicad/openring25.kicad_sch
 python3 hw/kicad/gen/board.py --netlist build/openring25.net
+kicad-cli pcb drc --schematic-parity --severity-all --exit-code-violations hw/kicad/openring25.kicad_pcb
+```
+
+`layout.py` places and routes the board again, in about three minutes. It needs KiCad 9's own Python and KiCad's footprint folder. It replaces the board file, so do not run it once somebody has changed the board in KiCad. From then on, `Update PCB from Schematic` in KiCad carries over changes to the circuit.
+
+```bash
+"C:/Program Files/KiCad/9.0/bin/python.exe" hw/kicad/gen/layout.py "C:/Program Files/KiCad/9.0/share/kicad/footprints"
 ```
 
 ERC cannot see swapped signals or wrong values. The netlist check only proves that the drawing equals `board.py`. The tests in [scripts/tests/test_hw.py](../scripts/tests/test_hw.py) hold a second list of the connections, so a change to `board.py` needs a change there too. A person still has to compare both with the data sheets.
 
-The project file `openring25.kicad_pro` is only written when it is missing, because KiCad keeps the board's design rules in it. The check fails if a rule in it is switched off that KiCad does not switch off itself.
+The project file `openring25.kicad_pro` is only written when it is missing, because KiCad keeps the board's design rules in it. The check fails if a rule in it is switched off that KiCad does not switch off itself, or if a limit is below the ones in `board.py`.

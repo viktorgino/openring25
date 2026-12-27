@@ -183,7 +183,7 @@
 		)
 	)
 	(fp_text user "1"
-		(at 10.6 -9.55 0)
+		(at 8.15 -9.55 0)
 		(layer "F.SilkS")
 		(uuid "f5821b87-6604-58b3-98c4-d5cf5e67db50")
 		(effects
@@ -194,7 +194,7 @@
 		)
 	)
 	(fp_text user "8"
-		(at 10.6 9.55 0)
+		(at 8.15 9.55 0)
 		(layer "F.SilkS")
 		(uuid "98cdc1a4-cdf4-562c-a6ee-0dc0ce9f2808")
 		(effects

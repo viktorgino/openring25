@@ -188,7 +188,7 @@ The Orchestrator tracks progress by checking off these milestones sequentially. 
 
 * \[x\] Define pinout (`hw/pins.pcf`) and power/ground isolation guidelines for the 650 nm FOT (`hw/README.md`).
 * \[x\] Generate the schematic of a PMOD add-on for the iCESugar board with FOT + Si5351A. SPI and I2S use the iCESugar's own connectors. The schematic comes from a small Python generator, because `atopile` writes no schematics and `SKiDL` gives a different file on every run.
-* \[ \] Pass `kicad-cli` ERC/DRC gates and flag PCB layout for human review. ERC passes, and the transceiver footprint follows TE customer drawing C-2141577. The board is not laid out yet, and the layout needs `[HUMAN_REVIEW_REQUIRED]`. Commit `openring25.kicad_pcb` only when it is routed, because DRC counts unrouted connections as errors.
+* \[ \] Pass `kicad-cli` ERC/DRC gates and flag PCB layout for human review. ERC and DRC pass, and the transceiver footprint follows TE customer drawing C-2141577. The board is laid out and routed (`hw/kicad/gen/layout.py`). `[HUMAN_REVIEW_REQUIRED]`: a person must review the layout before boards are ordered.
 * \[ \] Capture a live MOST25 ring, receive-only, with the Phase 2 receiver board on an optical tap. Record its start-up from dark, and at least two super blocks (2048 frames) in normal operation. Decode the recording offline with `ref_model` and update the open questions in `specs/SOURCES.md` section 3. A logic analyser on the FOT data output is enough, so this needs no gateware. If no ring is available, flag `[HUMAN_REVIEW_REQUIRED]`: Phase 3 may start, because RTL keeps the unknown values configurable, but transmitting on a real ring stays blocked.
 
 ### Phase 3: Core FPGA Gateware & Register Map

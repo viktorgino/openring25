@@ -225,11 +225,21 @@ def test_a_further_pin_constraint_is_reported(line: str) -> None:
     assert board.check_pcf(board.build(), PCF + line + "\n") != []
 
 
+@pytest.mark.parametrize("rule", board.LIMITS)
+def test_a_weaker_board_rule_is_reported(rule: str) -> None:
+    def check(rules: dict[str, float]) -> list[str]:
+        return board.check_project(json.dumps({"board": {"design_settings": {"rules": rules}}}))
+
+    assert check(board.LIMITS) == []
+    assert len(check(board.LIMITS | {rule: board.LIMITS[rule] - 0.01})) == 1
+    assert len(check({name: limit for name, limit in board.LIMITS.items() if name != rule})) == 1
+
+
 def test_board_settings_survive_the_generator(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(board, "OUT", tmp_path)
     assert board.main([]) == 0
     project = tmp_path / "openring25.kicad_pro"
-    settings = '{"board": {"design_settings": {"rules": {"min_track_width": 0.15}, "drc_exclusions": %s,' \
+    settings = '{"board": {"design_settings": {"rules": ' + json.dumps(board.LIMITS) + ', "drc_exclusions": %s,' \
                ' "rule_severities": {"%s": "ignore"}}}}'
     project.write_text(settings % ("[]", "missing_courtyard"))
     assert board.main([]) == 0

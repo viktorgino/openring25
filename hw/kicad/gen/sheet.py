@@ -76,11 +76,12 @@ class Symbol:
     """A symbol of the project library: graphics plus pins (number, name, type, x, y, angle, length)."""
 
     def __init__(self, name, ref, pins, graphics, ref_at, value_at, *, power=False, show_names=True,
-                 show_numbers=True, left=False, description="", footprint=""):
+                 show_numbers=True, left=False, in_bom=True, description="", footprint=""):
         self.name, self.ref, self.pins, self.graphics = name, ref, pins, graphics
         self.ref_at, self.value_at, self.power = ref_at, value_at, power
         self.show_names, self.show_numbers = show_names, show_numbers
         self.left = left   # texts start at their position instead of being centred on it
+        self.in_bom = in_bom and not power
         self.description, self.footprint = description, footprint
 
     def outline(self) -> list:
@@ -107,7 +108,7 @@ class Symbol:
         if not self.show_numbers:
             out.append(["pin_numbers", ["hide", "yes"]])
         out.append(["pin_names", ["offset", 1.016]] + ([] if self.show_names else [["hide", "yes"]]))
-        out += [["exclude_from_sim", "no"], ["in_bom", "no" if self.power else "yes"], ["on_board", "yes"],
+        out += [["exclude_from_sim", "no"], ["in_bom", "yes" if self.in_bom else "no"], ["on_board", "yes"],
                 prop("Reference", self.ref, self.ref_at, self.power),
                 prop("Value", self.name, self.value_at, False),
                 prop("Footprint", self.footprint, (0, 0), True), prop("Datasheet", "", (0, 0), True),
@@ -183,7 +184,7 @@ class Sheet:
             self.boxes[ref] = (x1, y1, x2, y2)
 
         e = ["symbol", ["lib_id", Q(f"{LIB}:{name}")], ["at", float(x), float(y), rot], ["unit", 1],
-             ["exclude_from_sim", "no"], ["in_bom", "no" if s.power else "yes"], ["on_board", "yes"],
+             ["exclude_from_sim", "no"], ["in_bom", "yes" if s.in_bom else "no"], ["on_board", "yes"],
              ["dnp", "yes" if dnp else "no"], self._uuid(ref)]
         texts = (("Reference", ref, ref_at, s.ref_at, s.power),
                  ("Value", value, value_at, s.value_at, ref.startswith("#FLG")))
