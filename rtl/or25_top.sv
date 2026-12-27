@@ -103,6 +103,7 @@ module or25_top #(
     wire [1:0]  h_role;
     wire        h_wake, h_streaming, h_packet, h_control, h_blocks;
     wire [3:0]  h_master_bd;
+    wire        h_test_pattern;
     wire        h_rx_lsb_first, h_tx_lsb_first, h_tx_enable;
     wire        h_map_wr;
     wire [1:0]  h_map_addr;
@@ -146,7 +147,7 @@ module or25_top #(
         .bus_rd(h_bus_rd), .bus_wr(h_bus_wr), .bus_addr(h_bus_addr), .bus_wdata(h_bus_wdata),
         .bus_rdata(h_bus_rdata), .bus_taken(h_bus_taken),
         .core_ctrl_run(h_run), .core_ctrl_role(h_role), .core_ctrl_wake(h_wake),
-        .core_ctrl_master_bd(h_master_bd),
+        .core_ctrl_master_bd(h_master_bd), .core_ctrl_test_pattern(h_test_pattern),
         .capture_ctrl_streaming(h_streaming), .capture_ctrl_packet(h_packet),
         .capture_ctrl_control(h_control), .control_ctrl_enable(h_blocks),
         .audio_ctrl_tdm(cfg_tdm), .audio_ctrl_mclk_512(cfg_mclk_512),
@@ -351,7 +352,7 @@ module or25_top #(
     );
 
     // ---- Transmitter ----
-    wire       light, loop_ready, wake, forwarding;
+    wire       light, loop_ready, wake, test_pattern, forwarding;
     wire [1:0] role, tx_mode;
     wire [3:0] master_bd;
     generate
@@ -375,7 +376,7 @@ module or25_top #(
             );
             or25_master_source master_source (
                 .clk(clk_sys), .rst, .en(master_en), .ui_cnt, .ui_start,
-                .run_bd(master_bd), .lock_stable,
+                .run_bd(master_bd), .run_pattern(test_pattern), .lock_stable,
                 .byte_req, .byte_idx(byte_req_idx), .rd_idx(payload_idx), .rd_data(payload),
                 .ins_mask, .ins_data, .pre_type(source_pre), .bd(source_bd),
                 .status(source_status), .byte_data(source_data)
@@ -405,8 +406,8 @@ module or25_top #(
             assign forwarding = 1'b0;
             assign tx_map_slot = 3'd0;
             assign payload_idx = 6'd0;
-            wire unused_tx = &{1'b0, light, loop_ready, wake, role, master_bd, tx_entry, payload,
-                               tx_lsb_first, tx_enable, cap_valid, cap_idx, cap_word,
+            wire unused_tx = &{1'b0, light, loop_ready, wake, role, master_bd, test_pattern, tx_entry,
+                               payload, tx_lsb_first, tx_enable, cap_valid, cap_idx, cap_word,
                                pos_n, pos_ui, pos_cnt, fast_rise, fast_fall, ui_start};
         end
     endgenerate
@@ -490,12 +491,12 @@ module or25_top #(
     // The transmitter is dark while the clock chip is being set up, because clk_ref stops then
     logic [1:0] h_role_now;
     always_ff @(posedge clk_host) h_role_now <= h_role & {2{h_clock_ready}};
-    or25_sync_bits #(.WIDTH(16)) sync_settings (
+    or25_sync_bits #(.WIDTH(17)) sync_settings (
         .clk(clk_sys),
-        .d({!fot_rx_status, h_loop_ready, h_role_now, h_wake, h_master_bd,
+        .d({!fot_rx_status, h_loop_ready, h_role_now, h_wake, h_master_bd, h_test_pattern,
             h_rx_lsb_first, h_tx_lsb_first, h_tx_enable,
             h_streaming, h_packet, h_control, h_blocks}),
-        .q({light, loop_ready, role, wake, master_bd,
+        .q({light, loop_ready, role, wake, master_bd, test_pattern,
             rx_lsb_first, tx_lsb_first, tx_enable,
             streaming, packet, control, blocks})
     );

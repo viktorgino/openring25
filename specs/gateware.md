@@ -764,6 +764,7 @@ What a TimingMaster puts into its frames: the payload that has gone round the ri
 | `clk`, `rst` | in | 1 | |
 | `en`, `ui_cnt`, `ui_start` | in | 1, 10, 1 | As for `or25_tx_frame` |
 | `run_bd` | in | 4 | Boundary descriptor to send on a closed ring. Values below 6 count as 4. |
+| `run_pattern` | in | 1 | Send the test pattern, not the payload from the ring |
 | `lock_stable` | in | 1 | From `or25_ring_monitor` |
 | `byte_req`, `byte_idx` | in | 1, 6 | From `or25_tx_frame` |
 | `rd_idx`, `rd_data` | out, in | 6, 8 | To an `or25_frame_buffer` of its own |
@@ -773,5 +774,6 @@ What a TimingMaster puts into its frames: the payload that has gone round the ri
 - Frames come in groups of 16. The first has `PRE_BLOCK`, the others `PRE_FRAME`. The count starts when `en` becomes 1.
 - `byte_data` follows `ins_mask` and `ins_data` without a register, because these come just in time for the timing of section 2.4. This is an exception to rule 4 of section 1. `spi_miso_oe` in section 6.1 is another one.
 - `bd` is `run_bd` while `lock_stable = 1`, else 4 (`phy_layer.md` section 6.4). `status` is 0.
-- Bytes 1 to 60 come from the frame buffer, with the bits in `ins_mask` replaced by `ins_data`. The buffer gives 0 while it has nothing. Bytes 61 and 62 are 0: this gateware does not send on the control channel, because the check sum is `ASSUMED`.
+- Bytes 1 to 60 come from the frame buffer, with the bits in `ins_mask` replaced by `ins_data`. The buffer gives 0 while it has nothing. With `run_pattern = 1` the test pattern takes the place of the buffer, and `ins_mask` works as before. Bytes 61 and 62 are 0: this gateware does not send on the control channel, because the check sum is `ASSUMED`.
+- **Test pattern.** A closed ring without audio carries only zeros, which is the easiest signal for the optical parts. The pattern has all runs of up to 14 equal bits. Each bit is the XOR of the bits 14 and 15 places before it, and it repeats after 32767 bits. This is the well-known polynomial $x^{15} + x^{14} + 1$, not inverted. Bit 7 of byte 1 comes first, and byte 1 of a frame follows byte 60 of the frame before. The 15 bits before the first one count as 1. The pattern starts when `en` becomes 1 and goes on in every frame, also while `run_pattern = 0`. A frame in which `run_pattern` changes can have some bytes from both sources. Model: `Or25TestPattern`.
 - **Not done yet:** the check that the received frames are the node's own, which `phy_layer.md` section 6.4 asks for before a valid boundary descriptor. The host must not set `run_bd` to 6 or more on a ring with another TimingMaster.

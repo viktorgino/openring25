@@ -676,17 +676,21 @@ async def short_look_at_the_transmitter(dut) -> None:
         await frames_of(board, ROLE_FRAMES + 0.1)
         await is_dark(board, 1, "with role 0")
 
-        sent = await start_sending(board, MASTER, master_bd=9)
-        microphone = Microphone(board, sent, random_words(rng, 30), tdm=1)
-        await microphone.start()
-        await play_frames(board, sent, uis, 2, delay=-0.3 * FRAME_UIS)
-        await sent.until(2.3 + len(frames))
-        got = sent.frames()
-        wanted = master_frames(
-            len(got), master_bd=9, n_stable=6, uis=uis, first=2.3, audio=Audio(maps, microphone.words_for)
-        )
-        assert {f.boundary_descriptor for f in wanted} == {4, 9}
-        check_master_frames(got, wanted)
+        for pattern in (0, 1):
+            sent = await start_sending(board, MASTER, master_bd=9, test_pattern=pattern)
+            microphone = Microphone(board, sent, random_words(rng, 30), tdm=1)
+            await microphone.start()
+            await play_frames(board, sent, uis, 2, delay=-0.3 * FRAME_UIS)
+            await sent.until(2.3 + len(frames))
+            got = sent.frames()
+            wanted = master_frames(
+                len(got), master_bd=9, n_stable=6, uis=uis, first=2.3, audio=Audio(maps, microphone.words_for),
+                pattern=bool(pattern),
+            )
+            assert {f.boundary_descriptor for f in wanted} == {4, 9}
+            check_master_frames(got, wanted)
+            await control(board, OFF)
+            await frames_of(board, ROLE_FRAMES + 0.1)
 
 
 # ---- The real loop ----

@@ -207,6 +207,10 @@ module or25_regs (
                 logic [3:0] next;
                 logic load_next;
             } master_bd;
+            struct packed {
+                logic next;
+                logic load_next;
+            } test_pattern;
         } CORE_CTRL;
         struct packed {
             struct packed {
@@ -496,6 +500,9 @@ module or25_regs (
             struct packed {
                 logic [3:0] value;
             } master_bd;
+            struct packed {
+                logic value;
+            } test_pattern;
         } CORE_CTRL;
         struct packed {
             struct packed {
@@ -814,6 +821,29 @@ module or25_regs (
         end
     end
     assign hwif_out.CORE_CTRL.master_bd.value = field_storage.CORE_CTRL.master_bd.value;
+    // Field: or25_regs.CORE_CTRL.test_pattern
+    always_comb begin
+        logic [0:0] next_c;
+        logic load_next_c;
+        next_c = field_storage.CORE_CTRL.test_pattern.value;
+        load_next_c = '0;
+        if(decoded_reg_strb.CORE_CTRL && decoded_req_is_wr) begin // SW write
+            next_c = (field_storage.CORE_CTRL.test_pattern.value & ~decoded_wr_biten[12:12]) | (decoded_wr_data[12:12] & decoded_wr_biten[12:12]);
+            load_next_c = '1;
+        end
+        field_combo.CORE_CTRL.test_pattern.next = next_c;
+        field_combo.CORE_CTRL.test_pattern.load_next = load_next_c;
+    end
+    always_ff @(posedge clk) begin
+        if(rst) begin
+            field_storage.CORE_CTRL.test_pattern.value <= 1'h0;
+        end else begin
+            if(field_combo.CORE_CTRL.test_pattern.load_next) begin
+                field_storage.CORE_CTRL.test_pattern.value <= field_combo.CORE_CTRL.test_pattern.next;
+            end
+        end
+    end
+    assign hwif_out.CORE_CTRL.test_pattern.value = field_storage.CORE_CTRL.test_pattern.value;
     // Field: or25_regs.IRQ_STATUS.lock_gained
     always_comb begin
         logic [0:0] next_c;
@@ -2172,7 +2202,7 @@ module or25_regs (
             readback_data_var[31:0] = 32'h4f523235;
         end
         if(rd_mux_addr == 8'h4) begin
-            readback_data_var[15:0] = 16'h0;
+            readback_data_var[15:0] = 16'h1;
             readback_data_var[31:16] = 16'h1;
         end
         if(rd_mux_addr == 8'h8) begin
@@ -2183,6 +2213,7 @@ module or25_regs (
             readback_data_var[5:4] = field_storage.CORE_CTRL.role.value;
             readback_data_var[6] = field_storage.CORE_CTRL.wake.value;
             readback_data_var[11:8] = field_storage.CORE_CTRL.master_bd.value;
+            readback_data_var[12] = field_storage.CORE_CTRL.test_pattern.value;
         end
         if(rd_mux_addr == 8'h14) begin
             readback_data_var[0] = hwif_in.CORE_STATUS.pll_locked.next;

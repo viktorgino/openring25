@@ -8,6 +8,7 @@ module or25_tb_master_source (
     input  wire          rst,
     input  wire          en,
     input  wire    [3:0] run_bd,
+    input  wire          run_pattern,
     input  wire          lock_stable,
     input  wire          jump,         // the next value of ui_cnt is jump_to
     input  wire    [9:0] jump_to,
@@ -51,7 +52,8 @@ module or25_tb_master_source (
     end
 
     or25_master_source master_source (
-        .clk, .rst, .en, .ui_cnt, .ui_start(ui_cnt == 10'd0), .run_bd, .lock_stable,
+        .clk, .rst, .en, .ui_cnt, .ui_start(ui_cnt == 10'd0), .run_bd, .run_pattern,
+        .lock_stable,
         .byte_req, .byte_idx,
         .rd_idx, .rd_data, .ins_mask, .ins_data, .pre_type, .bd, .status, .byte_data
     );

@@ -13,7 +13,7 @@ from or25_host import start_clock
 from or25_sim import run
 from or25_stim import MODEL_TO_PORT, PRE_BLOCK, PRE_FRAME, make_frame
 
-from or25_ref import FRAME_UIS, FrameWireProfile, Or25Frame, Or25FrameLockFsm
+from or25_ref import FRAME_UIS, FrameWireProfile, Or25Frame, Or25FrameLockFsm, Or25TestPattern
 
 CLK_PS = 20_346
 GROUP = 16
@@ -32,9 +32,10 @@ class Frame:
     mask: bytes
     insert: bytes
     en: int = 1
+    pattern: bytes | None = None  # sent in place of the payload
 
     def sent_bytes(self) -> bytes:
-        mixed = (p & ~m | i & m for p, m, i in zip(self.payload, self.mask, self.insert))
+        mixed = (p & ~m | i & m for p, m, i in zip(self.pattern or self.payload, self.mask, self.insert))
         return bytes(b & 0xFF for b in mixed) + bytes(2)
 
 
@@ -57,7 +58,7 @@ class MasterBench:
         dut = self.dut
         dut.rst.value = 1
         dut.jump.value = dut.jump_to.value = 0
-        dut.en.value = dut.lock_stable.value = dut.run_bd.value = 0
+        dut.en.value = dut.lock_stable.value = dut.run_bd.value = dut.run_pattern.value = 0
         start_clock(dut.clk, CLK_PS)
         for _ in range(4):
             await FallingEdge(dut.clk)
@@ -94,7 +95,7 @@ class MasterBench:
                 "next_insert": int.from_bytes(frame.insert, "big"),
             }
             at(begin, **data)
-            at(cycle - rng.randrange(1, 15), en=frame.en)
+            at(cycle - rng.randrange(1, 15), en=frame.en, run_pattern=int(frame.pattern is not None))
             if number in jumps:
                 source, target = jumps[number]
                 at(cycle + source, jump=1, jump_to=target)
@@ -232,6 +233,25 @@ async def groups_start_with_en(dut) -> None:
         want += groups(GROUP)[position % GROUP : position % GROUP + 1] if en else [0]
         position = position + 1 if en else 0
     assert types(sent) == want
+
+
+@cocotb.test()
+async def pattern_in_place_of_the_payload(dut) -> None:
+    """The pattern begins anew with en, and goes on in frames that do not show it."""
+    bench = MasterBench(dut, 5)
+    await bench.start()
+    rng = bench.rng
+    frames = []
+    for dark, shown in ((1, "1111111111"), (2, "0"), (1, "0010110111"), (1, "1")):
+        frames += [random_frame(rng, 0) for _ in range(dark)]
+        source = Or25TestPattern()
+        for show in shown:
+            frame = random_frame(rng)
+            data = source.next_bytes(PAYLOAD)
+            frame.pattern = data if show == "1" else None
+            frames.append(frame)
+    frames[2].mask = frames[3].mask = bytes(62)  # nothing but the pattern
+    await bench.play(frames, [(0, 9)], [(0, 1)])
 
 
 @cocotb.test()
