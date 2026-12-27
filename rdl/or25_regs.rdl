@@ -82,7 +82,7 @@ addrmap or25_regs {
 
     // Events in bits 0 to 15, conditions in bits 16 to 31
     reg {
-        field event_f { sw = rw; onwrite = woclr; hwset; hw = r; };
+        field event_f { sw = rw; onwrite = woclr; hwset; hw = r; precedence = hw; };
         field condition_f { sw = r; hw = w; };
         event_f lock_gained[0:0] = 0;
         lock_gained->desc = "Frame lock gained";

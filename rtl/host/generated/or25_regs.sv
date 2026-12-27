@@ -937,11 +937,11 @@ module or25_regs (
         logic load_next_c;
         next_c = field_storage.IRQ_STATUS.lock_gained.value;
         load_next_c = '0;
-        if(decoded_reg_strb.IRQ_STATUS && decoded_req_is_wr) begin // SW write 1 clear
-            next_c = field_storage.IRQ_STATUS.lock_gained.value & ~(decoded_wr_data[0:0] & decoded_wr_biten[0:0]);
-            load_next_c = '1;
-        end else if(hwif_in.IRQ_STATUS.lock_gained.hwset) begin // HW Set
+        if(hwif_in.IRQ_STATUS.lock_gained.hwset) begin // HW Set
             next_c = '1;
+            load_next_c = '1;
+        end else if(decoded_reg_strb.IRQ_STATUS && decoded_req_is_wr) begin // SW write 1 clear
+            next_c = field_storage.IRQ_STATUS.lock_gained.value & ~(decoded_wr_data[0:0] & decoded_wr_biten[0:0]);
             load_next_c = '1;
         end
         field_combo.IRQ_STATUS.lock_gained.next = next_c;
@@ -963,11 +963,11 @@ module or25_regs (
         logic load_next_c;
         next_c = field_storage.IRQ_STATUS.lock_lost.value;
         load_next_c = '0;
-        if(decoded_reg_strb.IRQ_STATUS && decoded_req_is_wr) begin // SW write 1 clear
-            next_c = field_storage.IRQ_STATUS.lock_lost.value & ~(decoded_wr_data[1:1] & decoded_wr_biten[1:1]);
-            load_next_c = '1;
-        end else if(hwif_in.IRQ_STATUS.lock_lost.hwset) begin // HW Set
+        if(hwif_in.IRQ_STATUS.lock_lost.hwset) begin // HW Set
             next_c = '1;
+            load_next_c = '1;
+        end else if(decoded_reg_strb.IRQ_STATUS && decoded_req_is_wr) begin // SW write 1 clear
+            next_c = field_storage.IRQ_STATUS.lock_lost.value & ~(decoded_wr_data[1:1] & decoded_wr_biten[1:1]);
             load_next_c = '1;
         end
         field_combo.IRQ_STATUS.lock_lost.next = next_c;
@@ -989,11 +989,11 @@ module or25_regs (
         logic load_next_c;
         next_c = field_storage.IRQ_STATUS.ring_changed.value;
         load_next_c = '0;
-        if(decoded_reg_strb.IRQ_STATUS && decoded_req_is_wr) begin // SW write 1 clear
-            next_c = field_storage.IRQ_STATUS.ring_changed.value & ~(decoded_wr_data[2:2] & decoded_wr_biten[2:2]);
-            load_next_c = '1;
-        end else if(hwif_in.IRQ_STATUS.ring_changed.hwset) begin // HW Set
+        if(hwif_in.IRQ_STATUS.ring_changed.hwset) begin // HW Set
             next_c = '1;
+            load_next_c = '1;
+        end else if(decoded_reg_strb.IRQ_STATUS && decoded_req_is_wr) begin // SW write 1 clear
+            next_c = field_storage.IRQ_STATUS.ring_changed.value & ~(decoded_wr_data[2:2] & decoded_wr_biten[2:2]);
             load_next_c = '1;
         end
         field_combo.IRQ_STATUS.ring_changed.next = next_c;
@@ -1015,11 +1015,11 @@ module or25_regs (
         logic load_next_c;
         next_c = field_storage.IRQ_STATUS.pll_lost.value;
         load_next_c = '0;
-        if(decoded_reg_strb.IRQ_STATUS && decoded_req_is_wr) begin // SW write 1 clear
-            next_c = field_storage.IRQ_STATUS.pll_lost.value & ~(decoded_wr_data[3:3] & decoded_wr_biten[3:3]);
-            load_next_c = '1;
-        end else if(hwif_in.IRQ_STATUS.pll_lost.hwset) begin // HW Set
+        if(hwif_in.IRQ_STATUS.pll_lost.hwset) begin // HW Set
             next_c = '1;
+            load_next_c = '1;
+        end else if(decoded_reg_strb.IRQ_STATUS && decoded_req_is_wr) begin // SW write 1 clear
+            next_c = field_storage.IRQ_STATUS.pll_lost.value & ~(decoded_wr_data[3:3] & decoded_wr_biten[3:3]);
             load_next_c = '1;
         end
         field_combo.IRQ_STATUS.pll_lost.next = next_c;
@@ -1041,11 +1041,11 @@ module or25_regs (
         logic load_next_c;
         next_c = field_storage.IRQ_STATUS.capture_dropped.value;
         load_next_c = '0;
-        if(decoded_reg_strb.IRQ_STATUS && decoded_req_is_wr) begin // SW write 1 clear
-            next_c = field_storage.IRQ_STATUS.capture_dropped.value & ~(decoded_wr_data[4:4] & decoded_wr_biten[4:4]);
-            load_next_c = '1;
-        end else if(hwif_in.IRQ_STATUS.capture_dropped.hwset) begin // HW Set
+        if(hwif_in.IRQ_STATUS.capture_dropped.hwset) begin // HW Set
             next_c = '1;
+            load_next_c = '1;
+        end else if(decoded_reg_strb.IRQ_STATUS && decoded_req_is_wr) begin // SW write 1 clear
+            next_c = field_storage.IRQ_STATUS.capture_dropped.value & ~(decoded_wr_data[4:4] & decoded_wr_biten[4:4]);
             load_next_c = '1;
         end
         field_combo.IRQ_STATUS.capture_dropped.next = next_c;
@@ -1067,11 +1067,11 @@ module or25_regs (
         logic load_next_c;
         next_c = field_storage.IRQ_STATUS.control_dropped.value;
         load_next_c = '0;
-        if(decoded_reg_strb.IRQ_STATUS && decoded_req_is_wr) begin // SW write 1 clear
-            next_c = field_storage.IRQ_STATUS.control_dropped.value & ~(decoded_wr_data[5:5] & decoded_wr_biten[5:5]);
-            load_next_c = '1;
-        end else if(hwif_in.IRQ_STATUS.control_dropped.hwset) begin // HW Set
+        if(hwif_in.IRQ_STATUS.control_dropped.hwset) begin // HW Set
             next_c = '1;
+            load_next_c = '1;
+        end else if(decoded_reg_strb.IRQ_STATUS && decoded_req_is_wr) begin // SW write 1 clear
+            next_c = field_storage.IRQ_STATUS.control_dropped.value & ~(decoded_wr_data[5:5] & decoded_wr_biten[5:5]);
             load_next_c = '1;
         end
         field_combo.IRQ_STATUS.control_dropped.next = next_c;
@@ -1093,11 +1093,11 @@ module or25_regs (
         logic load_next_c;
         next_c = field_storage.IRQ_STATUS.clock_fault.value;
         load_next_c = '0;
-        if(decoded_reg_strb.IRQ_STATUS && decoded_req_is_wr) begin // SW write 1 clear
-            next_c = field_storage.IRQ_STATUS.clock_fault.value & ~(decoded_wr_data[6:6] & decoded_wr_biten[6:6]);
-            load_next_c = '1;
-        end else if(hwif_in.IRQ_STATUS.clock_fault.hwset) begin // HW Set
+        if(hwif_in.IRQ_STATUS.clock_fault.hwset) begin // HW Set
             next_c = '1;
+            load_next_c = '1;
+        end else if(decoded_reg_strb.IRQ_STATUS && decoded_req_is_wr) begin // SW write 1 clear
+            next_c = field_storage.IRQ_STATUS.clock_fault.value & ~(decoded_wr_data[6:6] & decoded_wr_biten[6:6]);
             load_next_c = '1;
         end
         field_combo.IRQ_STATUS.clock_fault.next = next_c;

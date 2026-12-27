@@ -438,7 +438,7 @@ They turn control blocks and frames into records for `or25_record_fifo`. Models:
 
 - Outputs of both: `rec_valid`, `rec_data`, `rec_commit`, `rec_header`, `rec_abort`, with the names and rules of the write side of `or25_record_fifo`.
 - The sequence number starts at 0 after reset and goes up by 1 with each `blk_valid` or `frame_end`, also if nothing is recorded, so gaps show lost records.
-- In `or25_capture` the settings are looked at once per frame, at `byte_idx = 0`, so that a record is never a mix. After a line code error the record has the header only: the body words already written are given up with `rec_abort`, and the header follows.
+- In `or25_capture` the settings are looked at once per frame, at `byte_idx = 0`, so that a record is never a mix. After a line code error the record has the header only. Body words that are already written must then be given up with `rec_abort`. A module that writes a record only after its frame is complete has no use for `rec_abort`.
 - A record is complete at most 500 cycles after its `blk_valid` or `frame_end`. Writes for the next block may come right after `blk_valid`, so `or25_block_recorder` needs room for two blocks.
 - Frames that began before a reset or before the lock was gained give no record. `lost` gives up the current frame.
 
@@ -457,7 +457,7 @@ Small FIFO between two clocks.
 | `rd_valid`, `rd_data`, `rd_ready` | out, out, in | 1, `WIDTH`, 1 | As in section 5.5 |
 
 - The clocks have no fixed relation. Pointers cross as Gray code through two registers.
-- Both resets are applied together: each side's reset is held until the other side has seen it. While a side is in reset, its `wr_ready` or `rd_valid` is 0.
+- A reset of either side empties the whole FIFO: each side's reset is held inside the module until the other side has seen it. While a side is in reset, its `wr_ready` or `rd_valid` is 0. The reset ends only if both clocks run. A word offered in the first cycle of a reset may be read or lost.
 - `sim/formal/fifo_proof.sby` proves for `or25_async_fifo` and `or25_record_fifo` that no word is lost, repeated or changed, and that records stay whole.
 
 ## 6. Host Port, `rtl/host`
@@ -488,7 +488,7 @@ SPI port to a simple register bus. Its shift registers run on `spi_sck`, everyth
 - For each word: `bus_rd` comes first, and `bus_taken` when the host reads it. After a `bus_taken`, the `bus_rd` for the next word comes at least 4 cycles later, so that a FIFO can move on.
 - `bus_wr` comes at most 6 cycles after the last bit of the word.
 - A transfer that is aborted at any bit leaves no trace: the next transfer works, provided `host_interface.md` section 2 is met. Words that were complete before the abort have been written or taken.
-- `rst` may be released at any time, also during a transfer. That transfer is ignored.
+- `rst` may be released at any time, also during a transfer. That transfer is ignored. If `rst` is released before the first edge of `spi_sck`, it is either ignored or carried out as a whole.
 - No `spi_sck` edge is needed between transfers.
 
 ### 6.2 Clock Crossings
@@ -517,8 +517,9 @@ Brings the records of section 5.6 to the host. Contains one `or25_record_fifo` a
 | `word` | out | 32 | The next word, or 0 if there is none |
 | `taken` | in | 1 | Go on to the next word. Ignored if there is none. |
 | `level` | out | `ADDR_BITS + 1` | Words that the host can read |
-| `dropped` | out | 1 | Pulse for each record that did not fit |
+| `dropped` | out | 1 | Pulse on `clk` for each record that did not fit |
 
+- Records are at least 16 cycles of `src_clk` apart, from one `rec_commit` to the next.
 - `level` is never larger than the number of words the host can take without waiting, provided that it takes no more than one word per 1 µs and starts at least 1 µs after `level` was read. It reaches the true number within 2 µs.
 - After `taken`, `word` is the next word 3 cycles later at the latest, if `level` said there was one.
 - Both resets are applied together, as in section 5.7. They empty the port.
@@ -532,9 +533,9 @@ The generated register block with flat ports, the interrupt, and the write lock.
 | Ports | Meaning |
 | :--- | :--- |
 | `clk`, `rst`, `bus_*` | From `or25_spi_slave`. `bus_rdata` has the timing of section 6.1. |
-| One output for each field that the hardware reads | Named after register and field in lower case, for example `core_ctrl_run` or `line_preamble_block`. The two slot maps are vectors `rx_map` and `tx_map` of 64 bits in the order of `run_map` in section 5.2. |
+| One output for each field that other modules read | Named after register and field in lower case, for example `core_ctrl_run` or `line_preamble_block`. `CAPTURE_CTRL.threshold`, `IRQ_ENABLE` and the events of `IRQ_STATUS` are used only here and have no output. The two slot maps are vectors `rx_map` and `tx_map` of 64 bits in the order of `run_map` in section 5.2. |
 | One input for each field that the hardware writes | Named the same way, for example `core_status_light` |
-| One input `ev_*` for each event bit of `IRQ_STATUS`, and `cnt_*` for each counter | A pulse of 1 cycle sets the bit or counts up by 1 |
+| One input `ev_*` for each event bit of `IRQ_STATUS`, and `cnt_*` for each counter | A pulse of 1 cycle sets the bit or counts up by 1. The counters are named after register and field, for example `cnt_lock_count_low`. |
 | `capture_taken`, `control_taken` | Pulse for `bus_taken` with the number of `CAPTURE_DATA` or `CONTROL_DATA` |
 | `irq_n` | Registered, for the pin `hspi_irq_n` |
 
@@ -560,7 +561,7 @@ Sets up the `Si5351A` over I2C and keeps its frequency at the trim.
 | `ready` | out | 1 | The chip was set up for the present rate |
 | `fault` | out | 1 | Pulse: a transfer was not acknowledged, or a line stayed low |
 
-- **Start:** 9 clock pulses and a stop condition, in case the chip was left inside a transfer. Then `setup_writes` for the present rate and trim.
+- **Start:** 9 clock pulses and a stop condition, in case the chip was left inside a transfer. Then register 0 is read until its bit 7 is 0 (`clocking_cdr.md` section 5.3), if needed with the 9 clock pulses before each read. A chip that is still starting is not a fault. Then `setup_writes` for the present rate and trim.
 - **New trim:** after set-up, each change of `run_trim` leads to a write of `feedback_registers`. If the trim changes during a transfer, the last value is written after it. A transfer never mixes two trims. The write begins at most 100 cycles after the change if the bus is idle.
 - **New rate:** `ready` goes to 0 and the whole set-up runs again.
 - **After a fault:** `ready` goes to 0, and the start is repeated after 2 to 20 ms, as often as needed.
@@ -662,6 +663,7 @@ What a TimingMaster puts into its frames: the payload that has gone round the ri
 | `pre_type`, `bd`, `status`, `byte_data` | out | 2, 4, 7, 8 | To `or25_tx_frame`, with the timing of section 2.4 |
 
 - Frames come in groups of 16. The first has `PRE_BLOCK`, the others `PRE_FRAME`. The count starts when `en` becomes 1.
+- `byte_data` follows `ins_mask` and `ins_data` without a register, because these come just in time for the timing of section 2.4. This is an exception to rule 4 of section 1. `spi_miso_oe` in section 6.1 is another one.
 - `bd` is `run_bd` while `lock_stable = 1`, else 4 (`phy_layer.md` section 6.4). `status` is 0.
 - Bytes 1 to 60 come from the frame buffer, with the bits in `ins_mask` replaced by `ins_data`. The buffer gives 0 while it has nothing. Bytes 61 and 62 are 0: this gateware does not send on the control channel, because the check sum is `ASSUMED`.
 - **Not done yet:** the check that the received frames are the node's own, which `phy_layer.md` section 6.4 asks for before a valid boundary descriptor. The host must not set `run_bd` to 6 or more on a ring with another TimingMaster.
