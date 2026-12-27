@@ -3,8 +3,9 @@
 
     <KiCad>/bin/python layout.py FOOTPRINT_DIR   write hw/kicad/openring25.kicad_pcb
 
-FOOTPRINT_DIR is KiCad's own footprint folder. The script replaces the board file, so once somebody
-has changed the board by hand in KiCad, do not run it any more.
+FOOTPRINT_DIR is KiCad's own footprint folder. The script replaces the board file, and the design rules
+and net classes in the project file. So once somebody has changed the board or its rules by hand in
+KiCad, do not run it any more.
 
 Coordinates are in mm from the middle of the Pmod header J1, x towards the fibre plug, y down.
 """
@@ -25,7 +26,7 @@ from sheet import parse, sub
 ORIGIN = (100.0, 100.0)              # of the coordinates below on KiCad's page
 X1, Y1, X2, Y2 = -4.3, -19.4, 55.9, 7.6   # board outline. PMOD3 is below, so nothing extends there.
 CLEAR, EDGE_CLEAR, HOLE_CLEAR = 0.15, 0.35, 0.25
-SCREW = 3.2                          # radius around the mounting hole that the screw head may cover
+SCREW = 4.0                          # radius around the mounting hole for the screw head, washer and standoff
 QUIET = 0.6                          # tracks prefer this distance from the data and clock lines
 VIA, VIA_DRILL = 0.6, 0.3
 GRID = 0.1
@@ -59,10 +60,13 @@ ROUTES = [
     ("TX_GAIN", SIGNAL, False), ("STATUS_RAW", SIGNAL, False),
     ("+3V3_CLK", 0.3, False), ("CLK_FEED", 0.4, False), ("CLK_REF", DATA, True), ("CLK1", SIGNAL, True),
     ("FOT_TX", DATA, True), ("FOT_RX", DATA, True), ("CAP_RX", SIGNAL, True), ("CLK2", SIGNAL, True),
-    ("I2C_SCL", SIGNAL, True), ("I2C_SDA", SIGNAL, True), ("SPARE", SIGNAL, True), ("RX_TEST", SIGNAL, True),
+    ("I2C_SDA", SIGNAL, True), ("I2C_SCL", SIGNAL, True), ("SPARE", SIGNAL, True), ("RX_TEST", SIGNAL, True),
     ("FOT_STATUS", SIGNAL, True), ("CLK_RETIME", SIGNAL, True), ("TX_FF", SIGNAL, True),
 ]
 FAST = {net for net, width, _ in ROUTES if width == DATA}
+CRYSTAL = {"XA", "XB"}                # other tracks keep well away from these
+# Supply pin of a buffer and its capacitor: joined directly on the top layer, not only through the plane
+BYPASS = [(("C7", "1"), ("U4", "5")), (("C6", "1"), ("U3", "5")), (("C8", "1"), ("U5", "5"))]
 # Copper areas on the top layer for the filtered supplies: net -> (x1, y1, x2, y2)
 AREAS = {"+3V3_RX": [(23.95, -7.35, 34.8, -6.1)], "+3V3_TX": [(24.4, -0.95, 34.8, 0.3), (28.8, -2.6, 29.6, 0.0)]}
 PLANE_33V_X2 = 28.0   # the 3.3 V plane ends before the transceiver; under it, that layer is ground
@@ -128,11 +132,14 @@ class Router:
         return ok
 
     def near_tracks(self, net, layer, half):
-        """Grid points close to a data or clock line, or to any track if this net is one itself."""
-        near = np.zeros((self.ny, self.nx), bool)
+        """How bad each grid point is: 1 close to a data or clock line, or to any track if this net is one
+        itself, and 6 close to the crystal."""
+        near = np.zeros((self.ny, self.nx), np.uint8)
         for other, on, d in self.tracks:
             if other != net and on == layer and (net in FAST or other in FAST):
-                near |= d < QUIET + half
+                near = np.maximum(near, d < QUIET + half)
+            if other in CRYSTAL and net not in CRYSTAL and on == layer:
+                near = np.maximum(near, 6 * (d < QUIET + half).astype(np.uint8))
         return near
 
     def free_via(self, net):
@@ -371,6 +378,8 @@ def route(b, s, nets, parts):
     planes = [n for n, _, _ in ROUTES].index("CLK_REF")
     for net, width, bottom in ROUTES[:planes]:
         r.connect(net, width, pads[net], bottom)
+    for pair in BYPASS:
+        r.connect("+3V3", 0.4, [p for p in pads["+3V3"] if p[3:] in pair], False)
     for net in ("GND", "+3V3"):
         for pad in pads[net]:
             if pad[2] == {0}:
@@ -381,20 +390,29 @@ def route(b, s, nets, parts):
     left = set(s.nets) - {n for n, _, _ in ROUTES} - set(AREAS) - {"GND", "+3V3"}
     if left:
         raise SystemExit(f"nets without a route: {sorted(left)}")
-    # Ground vias over the free area join the ground areas of all layers
+    return r
+
+
+def ground_vias(r, texts):
+    """Ground vias over the free area join the ground areas of all layers. They leave out the printed text."""
     step = 2.5
     for i in range(int((X2 - X1) / step)):
         for j in range(int((Y2 - Y1) / step) + 1):
             x, y = round(X1 + 0.8 + i * step, 1), round(Y1 + 0.8 + j * step, 1)
+            p, hole = at(x, y), mm(VIA_DRILL / 2)
+            if any(v[0] - hole < p.x < v[2] + hole and v[1] - hole < p.y < v[3] + hole for v in texts):
+                continue
             if x < X2 and y < Y2 and r.free_via("GND")[r.cell(x, y)]:
                 r.via("GND", x, y)
-    return r
 
 
 def silkscreen(b, parts):
-    """Put every reference next to its part, where it covers nothing and cannot be taken for another part."""
+    """Put every reference next to its part, where it covers nothing and cannot be taken for another part.
+
+    Returns the areas of all texts on both sides.
+    """
     def box(item, grow=0.0):
-        v = item.GetBoundingBox()
+        v = item.GetEffectiveTextShape().BBox()   # the ink only
         g = mm(grow)
         return v.GetLeft() - g, v.GetTop() - g, v.GetRight() + g, v.GetBottom() + g
 
@@ -405,7 +423,8 @@ def silkscreen(b, parts):
     for ref, f in parts.items():
         c = f.GetCourtyard(pcbnew.F_CrtYd).BBox()
         areas[ref] = (c.GetLeft(), c.GetTop(), c.GetRight(), c.GetBottom())
-    texts = []
+    texts, back = [], []
+    holes = [t.GetPosition() for t in b.GetTracks() if t.Type() == pcbnew.PCB_VIA_T]
     low, high = at(X1 + 0.3, Y1 + 0.3), at(X2 - 0.3, Y2 - 0.3)
 
     def make(value, x, y, size, layer):
@@ -413,12 +432,11 @@ def silkscreen(b, parts):
         t.SetText(value)
         t.SetLayer(layer)
         t.SetTextSize(pcbnew.VECTOR2I(mm(size), mm(size)))
-        t.SetTextThickness(mm(0.12 if size < 1 else 0.15))
+        t.SetTextThickness(mm(0.15))
         t.SetMirrored(layer == pcbnew.B_SilkS)
         t.SetPosition(at(x, y))
         b.Add(t)
-        if layer == pcbnew.F_SilkS:
-            texts.append(box(t, 0.08))
+        (texts if layer == pcbnew.F_SilkS else back).append(box(t, 0.1))
 
     # At most three letters, so that neighbouring names stay apart: received data, status, rx_test
     names = {"1": "RX", "2": "GND", "3": "STA", "4": "GND", "5": "TST", "6": "3V3"}
@@ -426,15 +444,17 @@ def silkscreen(b, parts):
         make(names[pad.GetNumber()], rel(pad.GetPosition())[0], -14.9, 0.8, pcbnew.F_SilkS)
     for name, x, y in (("TXD", 28.8, 6.2), ("CLK1", 6.0, -12.6), ("CLK2", 9.6, -12.6), ("P38", 2.5, -12.6)):
         make(name, x, y, 0.8, pcbnew.F_SilkS)
-    for y, value in ((-13.5, "OpenRing25 PHY add-on A"), (-12.0, "For iCESugar PMOD2"), (-10.5, "Unplug USB before"),
-                     (-9.3, "fitting or removing"), (-7.8, "CERN-OHL-S-2.0")):
-        make(value, 6.0, y, 0.8, pcbnew.B_SilkS)
+    make("+", 3.7, 3.3, 1.0, pcbnew.F_SilkS)   # C14 is polarised
+    for y, value in ((-14.6, "OpenRing25 PHY A"), (-13.0, "For iCESugar PMOD2"), (-11.4, "Unplug USB before"),
+                     (-9.8, "fitting or removing"), (-8.2, "CERN-OHL-S-2.0")):
+        make(value, 5.5, y, 1.0, pcbnew.B_SilkS)
 
     def spots(ref):
         """Possible places for the label of a part, as (score, x, y, angle). Low scores are good."""
         text, own = parts[ref].Reference(), areas[ref]
         others = [v for other, v in areas.items() if other != ref]
         cx, cy = (own[0] + own[2]) // 2, (own[1] + own[3]) // 2
+        small = [((v[0] + v[2]) / 2, (v[1] + v[3]) / 2) for v in others if max(v[2] - v[0], v[3] - v[1]) < mm(4.5)]
         found = []
         for far in range(4, 16):
             for shift in range(-24, 25, 2):
@@ -444,15 +464,20 @@ def silkscreen(b, parts):
                                     (own[2] + d + mm(0.6), cy + e, 0)):
                     text.SetPosition(pcbnew.VECTOR2I(int(x), int(y)))
                     text.SetTextAngleDegrees(angle)
-                    v = box(text)
+                    v = box(text, 0.1)
                     if v[0] < low.x or v[1] < low.y or v[2] > high.x or v[3] > high.y:
                         continue
-                    if any(gap(v, w) == 0 for w in texts + others + [own]):
+                    if any(gap(v, w) == 0 for w in others + [own]):
                         continue
                     mine, rival = gap(v, own), min(gap(v, w) for w in others)
-                    found.append((mine + abs(e) * 0.3 + (mm(5) if rival < mine else 0) + (mm(0.3) if angle else 0),
-                                  x, y, angle))
-        return found
+                    # Wrong part closer, by the edges or by the middle, or label beyond the end of its own part
+                    tx, ty = (v[0] + v[2]) / 2, (v[1] + v[3]) / 2
+                    doubt = (rival < mine) + (min(math.hypot(tx - p, ty - q) for p, q in small) < math.hypot(tx - cx, ty - cy))
+                    doubt += not (own[0] <= tx <= own[2] or own[1] <= ty <= own[3])
+                    pierced = sum(v[0] < h.x < v[2] and v[1] < h.y < v[3] for h in holes)
+                    found.append((mine + abs(e) * 0.3 + mm(5) * doubt + mm(0.5) * pierced + (mm(0.3) if angle else 0),
+                                  x, y, angle, v))
+        return sorted(found)
 
     waiting = []
     for ref, f in sorted(parts.items()):
@@ -462,26 +487,39 @@ def silkscreen(b, parts):
             continue
         text.SetLayer(pcbnew.F_SilkS)
         text.SetTextSize(pcbnew.VECTOR2I(mm(0.8), mm(0.8)))
-        text.SetTextThickness(mm(0.12))
+        text.SetTextThickness(mm(0.15))
         text.SetKeepUpright(True)
         if ref in ("U1", "J1"):
             text.SetPosition(at(45, -4.8) if ref == "U1" else at(-1.3, -9.0))
             text.SetTextAngleDegrees(0)
+            texts.append(box(text, 0.1))
         else:
             waiting.append(ref)
-    while waiting:   # the part with the fewest good places goes first
-        choice = {ref: spots(ref) for ref in waiting}
-        ref = min(waiting, key=lambda w: (sum(c[0] < mm(5) for c in choice[w]), w))
-        if not choice[ref]:
-            raise SystemExit(f"no place on the silkscreen for {ref}")
-        score, x, y, angle = min(choice[ref])
+    spot = {ref: spots(ref) for ref in waiting}
+    first: list[str] = []
+    for _ in range(50):   # the part with the fewest good places goes first; if one ends up without any, start again with it
+        taken, chosen, stuck = list(texts), {}, None
+        while len(chosen) < len(waiting) and not stuck:
+            choice = {ref: [c for c in spot[ref] if all(gap(c[4], w) > 0 for w in taken)] for ref in waiting if ref not in chosen}
+            ref = min(choice, key=lambda w: (first.index(w) if w in first else len(first), sum(c[0] < mm(5) for c in choice[w]), w))
+            if choice[ref] and (choice[ref][0][0] < mm(5) or ref in first):
+                chosen[ref] = choice[ref][0]
+                taken.append(choice[ref][0][4])
+            else:
+                stuck = ref
+        if not stuck:
+            break
+        first.append(stuck) if stuck not in first else first.insert(0, first.pop(first.index(stuck)))
+    else:
+        raise SystemExit(f"no place on the silkscreen for {stuck}")
+    for ref, (score, x, y, angle, _) in chosen.items():
         if score > mm(5):
-            print(f"the label of {ref} is closer to another part")
+            print(f"the label of {ref} could be taken for another part's")
         text = parts[ref].Reference()
         text.SetPosition(pcbnew.VECTOR2I(int(x), int(y)))
         text.SetTextAngleDegrees(angle)
-        texts.append(box(text, 0.08))
-        waiting.remove(ref)
+    texts = taken
+    return texts + back
 
 
 def rules(b):
@@ -507,8 +545,8 @@ def main():
     nets, parts = place_parts(b, s, library)
     check_overlaps(parts)
     outline(b)
-    silkscreen(b, parts)
     r = route(b, s, nets, parts)
+    ground_vias(r, silkscreen(b, parts))
     inner = (X1 + 0.3, Y1 + 0.3, X2 - 0.3, Y2 - 0.3)
     for layer, name in ((pcbnew.F_Cu, "GND top"), (pcbnew.In1_Cu, "GND plane"), (pcbnew.In2_Cu, "GND inner"),
                         (pcbnew.B_Cu, "GND bottom")):

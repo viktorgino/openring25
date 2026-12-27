@@ -235,6 +235,61 @@ def test_a_weaker_board_rule_is_reported(rule: str) -> None:
     assert len(check({name: limit for name, limit in board.LIMITS.items() if name != rule})) == 1
 
 
+PCB = (HW / "kicad" / "openring25.kicad_pcb").read_text(encoding="utf-8")
+
+
+def _change_plane(change) -> str:
+    """The board after a change to the ground plane on In1.Cu."""
+    pcb = sheet.parse(PCB)
+    plane = next(z for z in sheet.sub(pcb, "zone") if sheet.sub(z, "layer")[0][1] == "In1.Cu")
+    change(pcb, plane)
+    return sheet.dump(pcb)
+
+
+def test_the_ground_plane_is_whole() -> None:
+    assert board.check_board(PCB) == []
+    assert board.check_board(_change_plane(lambda pcb, plane: None)) == []
+
+
+def test_a_damaged_ground_plane_is_reported() -> None:
+    def empty(pcb, plane) -> None:
+        plane[:] = [x for x in plane if x[0] != "filled_polygon"]
+
+    def split(pcb, plane) -> None:
+        plane.append(sheet.sub(plane, "filled_polygon")[0])
+
+    def shrink(pcb, plane) -> None:
+        points = sheet.sub(sheet.sub(plane, "filled_polygon")[0], "pts")[0]
+        points[1:] = [["xy", str(x), str(y)] for x, y in ((100, 90), (120, 90), (120, 105), (100, 105))]
+
+    def track(pcb, plane) -> None:
+        pcb.append(["segment", ["start", "100", "100"], ["end", "110", "100"], ["layer", sheet.Q("In1.Cu")]])
+
+    for change in (empty, split, shrink, track, lambda pcb, plane: pcb.remove(plane)):
+        assert board.check_board(_change_plane(change)) != []
+
+
+def test_an_unfilled_copper_area_is_reported() -> None:
+    pcb = sheet.parse(PCB)
+    zone = next(z for z in sheet.sub(pcb, "zone") if sheet.sub(z, "layer")[0][1] == "F.Cu")
+    zone[:] = [x for x in zone if x[0] != "filled_polygon"]
+    assert len(board.check_board(sheet.dump(pcb))) == 1
+
+
+def test_board_rules_cannot_be_bypassed(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(board, "OUT", tmp_path)
+    assert board.main([]) == 0
+    assert board.main(["--check"]) == 0
+    pcb = tmp_path / "openring25.kicad_pcb"
+    pcb.write_text(PCB, encoding="utf-8")
+    assert board.main(["--check"]) == 1   # the board exists, but the project file has no limits for it
+    project = (HW / "kicad" / "openring25.kicad_pro").read_text(encoding="utf-8")
+    (tmp_path / "openring25.kicad_pro").write_text(project, encoding="utf-8")
+    assert board.main(["--check"]) == 0
+    (tmp_path / "openring25.kicad_dru").write_text("(version 1)")
+    assert board.main(["--check"]) == 1
+
+
 def test_board_settings_survive_the_generator(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(board, "OUT", tmp_path)
     assert board.main([]) == 0

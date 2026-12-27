@@ -68,11 +68,12 @@ The pin table comes from TE's specification (`TE114` p. 6). The electrical value
 ### Board layout
 
 - **Size:** 60.2 x 27 mm, four layers. All parts are on the top side.
-- **Layers:** signals with ground around them; an unbroken ground plane; 3.3 V, which becomes ground from 28 mm beyond J1, so that no unfiltered supply runs under the transceiver; ground with a few slow signals.
+- **Layers:** signals with ground around them; an unbroken ground plane; 3.3 V, which becomes ground from 28 mm beyond J1, so that no unfiltered supply runs under the transceiver; ground with a few signals. These are slow, except `CLK1` and `CLK_RETIME`: 0.2 mm wide, next to the 3.3 V plane, and only used if U5 is fitted.
 - **Stack-up to order:** 1.6 mm, with about 0.2 mm between the top layer and the ground plane. The 0.33 mm data and clock lines are then about 50 Ohm. This is a calculation, so compare it with the board house's own impedance calculator.
 - **Limits used:** tracks and gaps 0.15 mm, vias 0.6 mm with a 0.3 mm hole.
-- **H1** takes an M3 screw and a standoff, because the add-on otherwise hangs on the Pmod header while the fibre pulls at the other end. The standoff's length has to be measured on the real iCESugar.
+- **H1** takes an M3 screw and a standoff, because the add-on otherwise hangs on the Pmod header while the fibre pulls at the other end. The standoff's length has to be measured on the real iCESugar. No other net comes closer than 4 mm to the middle of the hole, so a 7 mm washer fits on both sides.
 - **C3 and C5 are about 5 mm from the pins they serve**, not 3 mm, because the shield is in the way. A wide copper area joins them to the pins.
+- **C11 and C12 stay empty.** A 100 nF capacitor on C11 would stop the crystal, so do not mix it up with C10 next to it.
 
 ### Supply budget at 3.3 V
 
@@ -92,7 +93,7 @@ The aim is to keep the transmitter's switching current and the digital noise out
 
 **Ground**
 
-1. Use a four-layer board: signals, ground, 3.3 V, signals.
+1. Use a four-layer board: signals, ground, 3.3 V (ground under the transceiver), signals.
 2. Use one ground plane without slots or splits. Do not separate the transmitter ground from the receiver ground. The planes under both must be connected, and their bypass capacitors must connect at that same place (`OPHYAN` p. 8).
 3. Keep the ground plane solid under the transmitter, the receiver and both data lines (`OPHYAN` p. 8).
 4. Solder every shield post of the transceiver to the ground plane (`OPHYAN` p. 8). Give each its own vias.
@@ -114,13 +115,13 @@ The aim is to keep the transmitter's switching current and the digital noise out
 
 **Mechanics**
 
-14. Keep other parts, vias and exposed copper away from the metal shield, because it can touch the board.
+14. Keep other parts and exposed copper away from the metal shield, because it can touch the board. Ground vias under it are fine if solder mask covers them.
 15. The connector faces the board edge. Leave room for the plug and for the bend of the fibre, at least 25 mm radius ([specs/phy_layer.md](../specs/phy_layer.md) section 2.1).
-16. Solder the transceiver last, with its dust cap on. **Do not reflow it.** Dip soldering is limited to 260 °C for 10 s. This part has a polycarbonate fibre (`TECD` parts list), which must stay below 110 °C (`TE114` p. 8). Hand solder it pin by pin with pauses. If the part has been out of its bag for more than two weeks, bake it first, 24 h at 100 °C (`TE114` p. 11). Do not wash the board afterwards, because cleaning liquids damage the optical surfaces (`TE108` p. 4).
+16. Solder the transceiver last, with its dust cap on. **Do not reflow it.** Dip soldering is limited to 260 °C for 10 s. This part has a polycarbonate fibre (`TECD` parts list), which must stay below 110 °C (`TE114` p. 8). Hand solder it pin by pin with pauses. The ground pins and shield posts connect to copper on all four layers and draw a lot of heat, so use a strong, temperature-controlled iron with a large tip. If the part has been out of its bag for more than two weeks, bake it first, 24 h at 100 °C (`TE114` p. 11). Do not wash the board afterwards, because cleaning liquids damage the optical surfaces (`TE108` p. 4).
 
 **Width**
 
-17. Keep the board within 20.3 mm (0.8 inch), centred on J1, as far out as a module or cable in PMOD3 reaches, because the I2S port is there (`PMOD` p. 3). The transceiver is up to 25.7 mm wide, so it has to sit beyond that. From photos, PMOD2 and PMOD3 are about 23 mm apart on v1.5 and only 18 mm on v1.3. Measure this on the real iCESugar first.
+17. On the side of PMOD3, keep the board within 10.15 mm of the middle of J1, half the width of a Pmod module (`PMOD` p. 3), because the I2S port is there. The board reaches 7.6 mm on that side. On the side of PMOD1 it reaches 19.4 mm, so check that PMOD1 stays accessible (`hspi_irq_n` is on its pin 10). From photos, PMOD2 and PMOD3 are about 23 mm apart on v1.5 and only 18 mm on v1.3. Measure this on the real iCESugar first.
 
 **Before ordering boards**
 
@@ -153,7 +154,7 @@ python3 hw/kicad/gen/board.py --netlist build/openring25.net
 kicad-cli pcb drc --schematic-parity --severity-all --exit-code-violations hw/kicad/openring25.kicad_pcb
 ```
 
-`layout.py` places and routes the board again, in about three minutes. It needs KiCad 9's own Python and KiCad's footprint folder. It replaces the board file, so do not run it once somebody has changed the board in KiCad. From then on, `Update PCB from Schematic` in KiCad carries over changes to the circuit.
+`layout.py` places and routes the board again, in about a minute. It needs KiCad 9's own Python and KiCad's footprint folder. It replaces the board file, and the design rules and net classes in `openring25.kicad_pro`. So do not run it once somebody has changed the board or its rules in KiCad. From then on, `Update PCB from Schematic` in KiCad carries over changes to the circuit.
 
 ```bash
 "C:/Program Files/KiCad/9.0/bin/python.exe" hw/kicad/gen/layout.py "C:/Program Files/KiCad/9.0/share/kicad/footprints"
@@ -161,4 +162,4 @@ kicad-cli pcb drc --schematic-parity --severity-all --exit-code-violations hw/ki
 
 ERC cannot see swapped signals or wrong values. The netlist check only proves that the drawing equals `board.py`. The tests in [scripts/tests/test_hw.py](../scripts/tests/test_hw.py) hold a second list of the connections, so a change to `board.py` needs a change there too. A person still has to compare both with the data sheets.
 
-The project file `openring25.kicad_pro` is only written when it is missing, because KiCad keeps the board's design rules in it. The check fails if a rule in it is switched off that KiCad does not switch off itself, or if a limit is below the ones in `board.py`.
+The project file `openring25.kicad_pro` is only written by `board.py` when it is missing, because KiCad keeps the board's design rules in it. The check fails if a rule in it is switched off that KiCad does not switch off itself, or if a limit is below the ones in `board.py`. It also fails if there is a file with custom rules (`.kicad_dru`), if a copper area is not filled, or if the ground plane on In1 is not whole, because DRC does not notice that. After moving anything in KiCad, press `B` to fill the areas again before saving.

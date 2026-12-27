@@ -9,7 +9,7 @@
 
 The project file (.kicad_pro) also holds the design rules of the board, which KiCad edits. It is
 written only when it is missing, and --check only looks for switched-off or weakened rules in it.
-The board itself (.kicad_pcb) comes from layout.py.
+The board itself (.kicad_pcb) comes from layout.py. --check makes sure that its ground plane is whole.
 
 Every run also checks the schematic against hw/pins.pcf. hw/README.md explains the circuit.
 """
@@ -259,8 +259,11 @@ def check_netlist(s: Sheet, text: str) -> list[str]:
             for n in sorted(got.keys() | want.keys()) if got.get(n) != want.get(n)]
 
 
-def check_project(text: str) -> list[str]:
-    """No ERC or DRC rule may be switched off or weakened, and no single violation excluded."""
+def check_project(text: str, board: bool = False) -> list[str]:
+    """No ERC or DRC rule may be switched off or weakened, and no single violation excluded.
+
+    board: the board exists, so its limits must be in the project file.
+    """
     project = json.loads(text)
     errors = []
     for part in (project.get("erc", {}), project.get("board", {}).get("design_settings", {})):
@@ -273,9 +276,42 @@ def check_project(text: str) -> list[str]:
         if part.get("erc_exclusions") or part.get("drc_exclusions"):
             errors.append(f"{PROJECT}.kicad_pro excludes single violations")
     rules = project.get("board", {}).get("design_settings", {}).get("rules")
-    if rules is not None:   # missing until the board exists
+    if rules is None and board:
+        errors.append(f"{PROJECT}.kicad_pro has no design rules for the board")
+    if rules is not None:
         errors += [f"{PROJECT}.kicad_pro sets {rule} to {rules.get(rule)}, below {limit} mm"
                    for rule, limit in LIMITS.items() if rules.get(rule, 0) < limit]
+    return errors
+
+
+def _area(points: list[tuple[float, float]]) -> float:
+    return abs(sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(points, points[1:] + points[:1]))) / 2
+
+
+def check_board(text: str) -> list[str]:
+    """What DRC does not see: it uses the copper areas as saved, and ground stays connected without the plane."""
+    pcb = parse(text)
+
+    def points(x) -> list[tuple[float, float]]:
+        return [(float(p[1]), float(p[2])) for p in sub(sub(x, "pts")[0], "xy")]
+
+    errors = [f"the copper area {sub(z, 'name')[0][1] if sub(z, 'name') else '(no name)'} is not filled"
+              for z in sub(pcb, "zone") if not sub(z, "keepout") and not sub(z, "filled_polygon")]
+    edge = [p for kind in ("gr_line", "gr_rect", "gr_arc") for g in sub(pcb, kind) if sub(g, "layer")[0][1] == "Edge.Cuts"
+            for p in (sub(g, "start")[0], sub(g, "end")[0])]
+    if not edge:
+        return errors + ["the board has no outline"]
+    xs, ys = [float(p[1]) for p in edge], [float(p[2]) for p in edge]
+    size = (max(xs) - min(xs)) * (max(ys) - min(ys))
+    plane = [z for z in sub(pcb, "zone") if sub(z, "net_name") and sub(z, "net_name")[0][1] == "GND"
+             and any("In1.Cu" in layer for kind in ("layer", "layers") for layer in sub(z, kind))]
+    fills = [f for z in plane for f in sub(z, "filled_polygon") if sub(f, "layer")[0][1] == "In1.Cu"]
+    if len(fills) != 1:
+        errors.append(f"In1.Cu must be one unbroken ground plane, but has {len(fills)} filled areas")
+    elif _area(points(fills[0])) < 0.8 * size:
+        errors.append("the ground plane on In1.Cu does not cover the board")
+    if any(sub(t, "layer")[0][1] == "In1.Cu" for kind in ("segment", "arc") for t in sub(pcb, kind)):
+        errors.append("there are tracks on In1.Cu, which cut the ground plane")
     return errors
 
 
@@ -309,10 +345,15 @@ def main(argv: list[str] | None = None) -> int:
     if args.footprints:
         errors += check_footprints(s, args.footprints)
     if args.check:
+        pcb = OUT / f"{PROJECT}.kicad_pcb"
+        if pcb.is_file():
+            errors += check_board(pcb.read_text(encoding="utf-8"))
+        if (OUT / f"{PROJECT}.kicad_dru").is_file():   # its rules could switch off the limits
+            errors.append(f"{PROJECT}.kicad_dru must not exist: DRC uses only the rules in the project file")
         for name, text in new.items():
             path = OUT / name
             if name.endswith(".kicad_pro") and path.is_file():
-                errors += check_project(path.read_text(encoding="utf-8"))
+                errors += check_project(path.read_text(encoding="utf-8"), pcb.is_file())
             elif not path.is_file() or path.read_text(encoding="utf-8") != text:
                 errors.append(f"{name} is missing or differs. Run board.py and commit the result.")
     if errors:
