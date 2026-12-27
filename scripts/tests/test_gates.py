@@ -138,6 +138,13 @@ def test_timing_limits_the_path_between_the_two_clocks(
     assert (problems == []) is ok
 
 
+@pytest.mark.parametrize(("achieved", "ok"), [(23.9, False), (24.1, False), (28.7, False), (28.9, True)])
+def test_timing_allows_for_the_tolerance_of_the_internal_oscillator(achieved: float, ok: bool) -> None:
+    report = _report()
+    report["fmax"]["h"] = {"achieved": achieved, "constraint": 24.0004}
+    assert len(check_timing.find_problems(report)) == (0 if ok else 1)
+
+
 # --- gen_regs -----------------------------------------------------------------------
 
 RDL_TEXT = """// SPDX-License-Identifier: Apache-2.0
@@ -164,6 +171,7 @@ def test_generated_rtl_is_made_acceptable_for_all_tools() -> None:
     good = block + "    a = x.c;\n    b = '0;\n    if (b) a = a + 1;\nend\n"
     assert gen_regs._for_all_tools(good) == good.replace("automatic ", "")
     assert gen_regs._for_all_tools("typedef struct {\n") == "typedef struct packed {\n"
+    assert gen_regs._for_all_tools("    a_b1: assert(x)\n") == "    assert(x)\n"
     for bad in (
         block + "    a = b;\n    b = '0;\nend\n",  # b is read first
         block + "    a = a + 1;\n    b = '0;\nend\n",

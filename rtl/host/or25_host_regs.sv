@@ -3,6 +3,7 @@
 // generated from rdl/or25_regs.rdl. This is the only module that uses their packed structs.
 `default_nettype none
 
+(* keep_hierarchy *)  // specs/gateware.md section 3.4
 module or25_host_regs (
     input  wire         clk,
     input  wire         rst,
@@ -153,6 +154,8 @@ module or25_host_regs (
     always @(posedge clk) begin  // always_ff allows no initial value
         if (map_wr) map_words[bus_addr] <= bus_wdata;
         map_word <= map_words[bus_addr];
+        // Never read then. Saying so saves the logic for a defined result in the block RAM.
+        if (map_wr) map_word <= 'x;
     end
     assign bus_rdata = regs_word | map_word;
 

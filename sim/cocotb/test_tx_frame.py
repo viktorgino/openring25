@@ -334,4 +334,4 @@ async def reset_in_the_middle(dut) -> None:
 
 
 def test_tx_frame() -> None:
-    run("or25_tx_frame", __file__)
+    run("or25_tb_tx_frame", __file__)

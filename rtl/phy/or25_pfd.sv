@@ -15,6 +15,7 @@ module or25_pfd (
     input  wire  [11:0] cfg_settle_frames,
     input  wire  [11:0] cfg_slip_frames,
     output logic [9:0]  local_cnt,
+    output logic        local_start,  // local_cnt is 0
     output logic [9:0]  phase_err,
     output logic        phase_valid,
     output logic [15:0] slip,
@@ -23,6 +24,7 @@ module or25_pfd (
 );
     // ---- Local frame counter ----
     logic [9:0] align_cnt;      // registered: settings change only in reset
+    logic       align_zero;     // align_cnt is 0
     logic       align_pending;
     logic       result, load;
 
@@ -32,14 +34,17 @@ module or25_pfd (
     end
 
     always_ff @(posedge clk) begin
-        align_cnt <= cfg_target_offset + 10'd1;
+        align_cnt  <= cfg_target_offset + 10'd1;
+        align_zero <= cfg_target_offset == 10'd1023;
         if (rst) begin
             local_cnt     <= 10'd0;
+            local_start   <= 1'b1;
             align_pending <= 1'b0;
         end else begin
             // Gates instead of a multiplexer: with a constant target offset, Yosys would turn
             // that into different reset signals for each bit, which breaks up the carry chain
             local_cnt     <= ((local_cnt + 10'd1) & ~{10{load}}) | (align_cnt & {10{load}});
+            local_start   <= load ? align_zero : local_cnt == 10'd1023;
             align_pending <= (align || align_pending) && !result;
         end
     end
@@ -105,6 +110,7 @@ module or25_pfd (
     logic        two_left, window_last;  // window_left is 2, or the next result ends a window
     logic        one_frame, two_frames;  // registered settings
     logic [11:0] settle_left;            // good frames that are still missing
+    logic        settle_done;            // settle_left is 0
     logic        too_high, too_low;
 
     always_comb begin
@@ -127,6 +133,7 @@ module or25_pfd (
             slip_valid  <= 1'b0;
             settled     <= 1'b0;
             settle_left <= cfg_settle_frames;
+            settle_done <= 1'b0;
             window_open <= 1'b0;
             window_last <= 1'b1;
             two_left    <= 1'b0;
@@ -142,14 +149,16 @@ module or25_pfd (
             if (!lock2) begin
                 settled     <= 1'b0;
                 settle_left <= cfg_settle_frames;
+                settle_done <= 1'b0;
                 window_open <= 1'b0;
             end else if (result2) begin
                 window_open <= 1'b1;
                 window_left <= window_end ? cfg_slip_frames : window_left - 12'd1;
                 two_left    <= window_end ? two_frames : window_left == 12'd3;
-                settled     <= in_range2 && settle_left[11:1] == 11'd0;
+                settled     <= in_range2 && (settle_done || settle_left == 12'd1);
+                settle_done <= in_range2 && (settle_done || settle_left == 12'd1);
                 if (!in_range2) settle_left <= cfg_settle_frames;
-                else if (settle_left != 12'd0) settle_left <= settle_left - 12'd1;
+                else if (!settle_done) settle_left <= settle_left - 12'd1;
             end
         end
     end

@@ -39,7 +39,7 @@ def _for_all_tools(text: str) -> str:
 
     Packed structs: every member is packed anyway. Variables that are not automatic: in
     always_comb this makes no difference if each one gets a value before it is read, which
-    is checked here.
+    is checked here. Assertions lose their labels, which their messages do not need.
     """
     lines = text.splitlines()
     for number, line in enumerate(lines):
@@ -51,7 +51,7 @@ def _for_all_tools(text: str) -> str:
     text = text.replace("automatic logic", "logic").replace("struct {", "struct packed {")
     if "automatic" in text:
         raise ValueError("the generated RTL has a kind of automatic variable that is not handled")
-    return text
+    return re.sub(r"^(\s*)\w+: (?=assert\()", r"\1", text, flags=re.M)
 
 
 def generate(rdl: pathlib.Path) -> dict[pathlib.Path, str]:

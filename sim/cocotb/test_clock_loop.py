@@ -33,6 +33,9 @@ def signed(value: int, width: int = 17) -> int:
     return value - (1 << width) if value >> (width - 1) else value
 
 
+LOOP_CLOSED = (ClockLoopState.FAST, ClockLoopState.TRACK)
+
+
 class LoopBench:
     """The module and the model with the same events."""
 
@@ -46,6 +49,7 @@ class LoopBench:
         self.changes: list[tuple[int, int, int]] = []  # time, trim, state
         self.visited: set[tuple[ClockLoopState, ClockLoopState]] = set()
         self.events = 0
+        self.sums = 0  # since the slip count that ended MEASURE
 
     async def start(
         self, rate: ClockRate = ClockRate.FS_48K, fast: LoopGains = FAST, narrow: LoopGains = NARROW
@@ -68,9 +72,11 @@ class LoopBench:
         dut.locked.value = dut.run_manual.value = 0
         self.locked = self.manual = 0
         self.model = Or25ClockLoop(old.rate, fast=old.fast, narrow=old.narrow)
+        self.sums = 0
         for _ in range(cycles):
             await self.edge
         assert self.outputs() == (0, ClockLoopState.HOLD) and int(dut.align.value) == 0
+        assert int(dut.ready.value) == 0
         dut.rst.value = 0
         await self.edge
 
@@ -140,6 +146,11 @@ class LoopBench:
         what = f"event {self.events}, {changes} in state {before.name}"
         assert self.outputs() == (out.trim, out.state), f"{what}: got {self.outputs()}, expected {out}"
         assert self.aligns - aligns == out.align, f"{what}: {self.aligns - aligns} align pulses"
+        if before not in LOOP_CLOSED or out.state not in LOOP_CLOSED:
+            self.sums = 0
+        elif "err_sum" in changes:
+            self.sums += 1
+        assert int(dut.ready.value) == (self.sums >= 2), f"{what}: ready after {self.sums} sums"
         # Each change of the trim is a write to the clock chip, so there must be no other values
         others = {t for _, t, _ in self.changes} - {trim, out.trim}
         assert not others, f"{what}: trim was {others} on the way from {trim} to {out.trim}"

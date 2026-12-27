@@ -71,18 +71,18 @@ module or25_chain_batch (
     wire  [9:0] local_cnt, unused_err;
     wire [15:0] unused_slip;
     wire        unused_err_valid, unused_slip_valid, unused_settled;
-    wire        tx_ui, forwarding, unused_req;
+    wire        tx_ui, forwarding, unused_req, local_start;
     wire  [5:0] unused_idx;
 
     or25_pfd pfd (
         .clk, .rst, .locked, .checkpoint, .early, .late, .align,
         .cfg_target_offset, .cfg_settle_limit(9'd4), .cfg_settle_frames(12'd480),
         .cfg_slip_frames(12'd1024),
-        .local_cnt, .phase_err(unused_err), .phase_valid(unused_err_valid),
+        .local_cnt, .local_start, .phase_err(unused_err), .phase_valid(unused_err_valid),
         .slip(unused_slip), .slip_valid(unused_slip_valid), .settled(unused_settled)
     );
     or25_forward forward (
-        .clk, .rst, .en, .ui_cnt(local_cnt), .locked, .pos_n, .pos_ui, .pos_cnt,
+        .clk, .rst, .en, .ui_cnt(local_cnt), .ui_start(local_start), .locked, .pos_n, .pos_ui, .pos_cnt,
         .cfg_pre_frame(or25_pkg::DEF_PRE_FRAME), .cfg_msb_first, .cfg_parity_bd,
         .ins_req(unused_req), .ins_idx(unused_idx), .ins_mask(8'h00), .ins_data(8'hFF),
         .forwarding, .tx_ui

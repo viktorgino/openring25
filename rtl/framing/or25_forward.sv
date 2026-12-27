@@ -9,6 +9,7 @@ module or25_forward (
     input  wire        rst,
     input  wire        en,
     input  wire  [9:0] ui_cnt,
+    input  wire        ui_start,  // ui_cnt is 0
     input  wire        locked,
     input  wire  [1:0] pos_n,
     input  wire  [1:0] pos_ui,
@@ -64,7 +65,6 @@ module or25_forward (
     end
 
     // ---- Transmit stage 1: buffer output, decoded position and inserted bits ----
-    logic       frame_start;
     logic       active, spoil;         // spoil: send a wrong parity bit
     logic       half;                  // second UI of a symbol
     logic [1:0] pair;                  // symbol of the preamble
@@ -76,7 +76,6 @@ module or25_forward (
     logic       mask_bit, data_bit;
 
     always_comb begin
-        frame_start = ui_cnt == 10'd0;
         insertable  = forwarding && ui_cnt[9:4] < 6'd62;  // the next byte is one of 1 to 62
         bit_no      = ui_cnt[3:1] ^ {3{cfg_msb_first}};
     end
@@ -93,7 +92,7 @@ module or25_forward (
             active     <= 1'b0;
             forwarding <= 1'b0;
             spoil      <= 1'b1;
-        end else if (frame_start) begin
+        end else if (ui_start) begin
             active     <= en;
             forwarding <= en && started && locked;
             spoil      <= !(started && locked);
@@ -111,7 +110,7 @@ module or25_forward (
             ins_req <= 1'b0;
             ins_idx <= 6'd0;
         end
-        if (frame_start) mask <= 8'd0;
+        if (ui_start) mask <= 8'd0;
         else if (ui_cnt[3:0] == 4'd14) mask <= insertable ? ins_mask : 8'd0;
         if (ui_cnt[3:0] == 4'd14) data <= ins_data;
         mask_bit <= mask[bit_no];

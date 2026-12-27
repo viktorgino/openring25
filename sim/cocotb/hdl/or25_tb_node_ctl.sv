@@ -28,16 +28,16 @@ module or25_tb_node_ctl (
     end
 
     or25_node_ctl #(.ALLOW_TX(1)) node_ctl (
-        .clk, .rst, .run_role, .run_wake, .light, .settled, .loop_ready, .ui_cnt,
+        .clk, .rst, .run_role, .run_wake, .light, .settled, .loop_ready, .ui_start(ui_cnt == 10'd0),
         .tx_mode, .forward_en, .master_en
     );
     or25_node_ctl #(.ALLOW_TX(0)) node_ctl_off (
-        .clk, .rst, .run_role, .run_wake, .light, .settled, .loop_ready, .ui_cnt,
+        .clk, .rst, .run_role, .run_wake, .light, .settled, .loop_ready, .ui_start(ui_cnt == 10'd0),
         .tx_mode(off_tx_mode), .forward_en(off_forward_en), .master_en(off_master_en)
     );
     // Stands for or25_forward too, which looks at en at the same time
     or25_tx_frame tx_frame (
-        .clk, .rst, .en(forward_en || master_en), .ui_cnt,
+        .clk, .rst, .en(forward_en || master_en), .ui_cnt, .ui_start(ui_cnt == 10'd0),
         .cfg_pre_block(8'hE8), .cfg_pre_frame(8'hE2), .cfg_pre_alt(8'hE4),
         .cfg_msb_first(1'b1), .cfg_parity_bd(1'b1),
         .pre_type(2'd2), .bd(4'd4), .status(7'd0),

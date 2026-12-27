@@ -5,6 +5,7 @@
 // one cycle.
 `default_nettype none
 
+(* keep_hierarchy *)  // specs/gateware.md section 3.4
 module or25_cdr (
     input  wire        clk,
     input  wire        rst,

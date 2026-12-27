@@ -9,6 +9,7 @@ module or25_slot_tx (
     input  wire         clk,
     input  wire         rst,
     input  wire  [9:0]  ui_cnt,
+    input  wire         ui_start,
     input  wire         run_en,
     input  wire         bd_valid,
     input  wire  [3:0]  bd,
@@ -24,7 +25,7 @@ module or25_slot_tx (
     output logic [7:0]  ins_data
 );
     logic tick, tick_q, start;
-    always_comb tick = ui_cnt == 10'd0;
+    always_comb tick = ui_start;
     always_ff @(posedge clk) begin
         tick_q <= tick;
         start  <= ui_cnt == 10'd889;
@@ -34,14 +35,15 @@ module or25_slot_tx (
     // The last word of a frame comes at most 80 cycles after the next tick, and the first word
     // of the next frame at least 131 cycles after it. The halves change places in between.
     logic        fill;       // half of the memory to fill
-    logic        swap_waits, swap;
+    logic        swap_waits, swap_time, swap;
     logic [7:0]  got, have;  // slots with a word in the half to fill and in the full one
     logic [31:0] word_q;
     (* ram_style = "block" *) logic [31:0] words [0:15];
 
-    always_comb swap = swap_waits && ui_cnt[9:5] >= 5'd3;
+    always_comb swap = swap_waits && swap_time;
 
     always_ff @(posedge clk) begin
+        swap_time <= ui_cnt[9:5] >= 5'd3;
         if (rst) begin
             fill       <= 1'b0;
             swap_waits <= 1'b0;
@@ -101,9 +103,7 @@ module or25_slot_tx (
     logic [5:0] first;
     logic       clear1, place1;
     logic [5:0] step1;
-    logic [2:0] slot1;
-
-    always_comb slot1 = {step1[5], step1[3:2]};
+    wire  [2:0] slot1 = {step1[5], step1[3:2]};
 
     always_ff @(posedge clk) begin
         if (look) begin

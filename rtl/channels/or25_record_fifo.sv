@@ -19,47 +19,20 @@ module or25_record_fifo #(
     output logic               rd_valid,
     output logic [31:0]        rd_data,
     input  wire                rd_ready,
-    output logic [ADDR_BITS:0] level
+    output logic [ADDR_BITS:0] level,
+    output wire  [ADDR_BITS:0] total
 );
     localparam logic [ADDR_BITS:0] ONE = 1;
 
-    // One bit more than the address, to tell full from empty
-    logic [ADDR_BITS:0]   start;    // header of the current record
-    logic [ADDR_BITS:0]   wr_ptr;   // next word of its body
     logic [ADDR_BITS:0]   rd_ptr;
-    logic [ADDR_BITS:0]   used;     // words up to wr_ptr. The top bit means full.
-    logic                 too_big;  // a word of the current record did not fit
-    logic                 fits;     // up to date long before the next word
     logic                 write, take;
     logic [ADDR_BITS-1:0] wr_addr;
     logic [31:0]          wr_word, rd_q;
 
-    // ---- Write side ----
-    always_comb begin
-        write   = (wr_valid || wr_commit) && fits;
-        wr_addr = wr_commit ? start[ADDR_BITS-1:0] : wr_ptr[ADDR_BITS-1:0];
-        wr_word = wr_commit ? wr_header : wr_data;
-    end
-
-    always_ff @(posedge clk) begin
-        if (rst) begin
-            start   <= '0;
-            wr_ptr  <= ONE;
-            used    <= '0;
-            fits    <= 1'b1;
-            too_big <= 1'b0;
-            dropped <= 1'b0;
-        end else begin
-            used    <= wr_ptr - rd_ptr;
-            fits    <= !too_big && !used[ADDR_BITS];
-            dropped <= wr_commit && !fits;
-            if (wr_commit || wr_abort) too_big <= 1'b0;
-            else if (wr_valid && !fits) too_big <= 1'b1;
-            if (wr_commit && fits) start <= wr_ptr;
-            if (wr_abort || (wr_commit && !fits)) wr_ptr <= start + ONE;
-            else if (write) wr_ptr <= wr_ptr + ONE;
-        end
-    end
+    or25_record_writer #(.ADDR_BITS(ADDR_BITS)) writer (
+        .clk, .rst, .wr_valid, .wr_data, .wr_commit, .wr_header, .wr_abort, .dropped,
+        .rd_ptr, .total, .write, .wr_addr, .wr_word
+    );
 
     // ---- Read side ----
     // The memory is read all the time. rd_q is good if the last cycle read the word at rd_ptr,
@@ -78,9 +51,9 @@ module or25_record_fifo #(
             rd_valid  <= 1'b0;
             rd_data   <= 32'd0;
         end else begin
-            level     <= start - rd_ptr;
-            not_empty <= {start[ADDR_BITS:ADDR_BITS/2] != rd_ptr[ADDR_BITS:ADDR_BITS/2],
-                          start[ADDR_BITS/2-1:0] != rd_ptr[ADDR_BITS/2-1:0]};
+            level     <= total - rd_ptr;
+            not_empty <= {total[ADDR_BITS:ADDR_BITS/2] != rd_ptr[ADDR_BITS:ADDR_BITS/2],
+                          total[ADDR_BITS/2-1:0] != rd_ptr[ADDR_BITS/2-1:0]};
             q_good    <= !take && !(USE_SPRAM != 0 && write);
             if (take) begin
                 rd_ptr   <= rd_ptr + ONE;

@@ -6,7 +6,7 @@
 module or25_slot_rx (
     input  wire         clk,
     input  wire         rst,
-    input  wire  [9:0]  ui_cnt,
+    input  wire         ui_start,   // ui_cnt is 0
     input  wire         bd_valid,
     input  wire  [3:0]  bd,
     output wire  [2:0]  map_slot,   // map_entry is its entry, one cycle later
@@ -36,7 +36,7 @@ module or25_slot_rx (
     end
 
     always_ff @(posedge clk) begin
-        tick <= !rst && ui_cnt == 10'd0;
+        tick <= !rst && ui_start;
         if (rst) begin
             busy <= 1'b0;
             pos  <= 8'd0;
@@ -86,7 +86,7 @@ module or25_slot_rx (
                 in_sample_q       <= in_sample;
             end
             // Not if a new frame begins here, after a jump of ui_cnt
-            slot_valid <= busy && step == 5'd23 && !tick && ui_cnt != 10'd0;
+            slot_valid <= busy && step == 5'd23 && !tick && !ui_start;
         end
 
         if (step[1:0] == 2'd1)

@@ -224,6 +224,26 @@ async def largest_frame_counts(dut) -> None:
     assert model.seen["positive slip"] == 1
 
 
+@cocotb.test()
+async def local_start_marks_the_first_cycle(dut) -> None:
+    """In reset, while counting, and after a jump to any count."""
+    bench, rng = PfdBench(dut), random.Random(8)
+    for target in (1023, 0, 1022, 700):
+        await bench.setup(target_offset=target, settle_limit=4, settle_frames=3, slip_frames=2)
+        dut.rst.value = 1
+        await bench.edge
+        assert int(dut.local_start.value) == 1
+        dut.rst.value = 0
+        dut.locked.value = 1
+        starts = 0
+        for _ in range(4000):
+            dut.checkpoint.value = dut.align.value = rng.random() < 0.002
+            await bench.edge
+            assert int(dut.local_start.value) == (int(dut.local_cnt.value) == 0)
+            starts += int(dut.local_start.value)
+        assert starts > 1
+
+
 async def hold(bench: PfdBench, model: Model, cycles: int, **inputs: int) -> None:
     """Keep the inputs for many cycles and compare only at the end, to save time."""
     cycle = IDLE | {"locked": 1} | inputs

@@ -9,6 +9,7 @@ module or25_tx_frame (
     input  wire        rst,
     input  wire        en,
     input  wire  [9:0] ui_cnt,
+    input  wire        ui_start,  // ui_cnt is 0
     input  wire  [7:0] cfg_pre_block,
     input  wire  [7:0] cfg_pre_frame,
     input  wire  [7:0] cfg_pre_alt,
@@ -32,9 +33,7 @@ module or25_tx_frame (
     logic [1:0] pair;                   // symbol of the preamble
     logic       in_pre, in_bd, in_parity;
     logic       load_byte, load_status;
-    logic       frame_start;
 
-    always_comb frame_start = ui_cnt == 10'd0;
 
     always_ff @(posedge clk) begin
         half        <= ui_cnt[0];
@@ -44,7 +43,7 @@ module or25_tx_frame (
         in_parity   <= ui_cnt[9:1] == 9'd511;
         load_byte   <= ui_cnt[3:0] == 4'd15;
         load_status <= ui_cnt[9:4] == 6'd62;
-        if (frame_start) begin
+        if (ui_start) begin
             wave <= pre_type == or25_pkg::PRE_BLOCK ? cfg_pre_block :
                     pre_type == or25_pkg::PRE_ALT   ? cfg_pre_alt : cfg_pre_frame;
             bd_wire     <= cfg_msb_first ? bd : {bd[0], bd[1], bd[2], bd[3]};
@@ -52,7 +51,7 @@ module or25_tx_frame (
                                                      status[4], status[5], status[6]};
         end
         if (rst) active <= 1'b0;
-        else if (frame_start) active <= en;
+        else if (ui_start) active <= en;
     end
 
     // Ask as late as possible: the byte is there just before its first bit is sent

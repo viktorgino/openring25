@@ -39,11 +39,12 @@ steps: read -define STEPS
 cover: read -define COVER
 async: read -formal -sv or25_async_fifo.sv async_fifo_props.sv
 async: prep -flatten -top async_fifo_props
-record: read -formal -sv or25_record_fifo.sv record_fifo_props.sv
+record: read -formal -sv or25_record_writer.sv or25_record_fifo.sv record_fifo_props.sv
 record: prep -flatten -top record_fifo_props
 
 [files]
 async: rtl/channels/or25_async_fifo.sv
 async: sim/formal/async_fifo_props.sv
+record: rtl/channels/or25_record_writer.sv
 record: rtl/channels/or25_record_fifo.sv
 record: sim/formal/record_fifo_props.sv

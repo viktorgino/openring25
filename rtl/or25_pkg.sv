@@ -18,9 +18,13 @@ package or25_pkg;
     localparam logic [4:0] DEF_N_CDR  = 5'd8;
     localparam logic [4:0] DEF_N_VIOL = 5'd16;
 
+    // Frames for one slip count, specs/clocking_cdr.md section 5.3
+    localparam logic [11:0] SLIP_FRAMES = 12'd1024;
+
     // Lint looks at one module at a time, and none of them uses all constants
     localparam logic unused = &{1'b0, PRE_NONE, PRE_BLOCK, PRE_FRAME, PRE_ALT,
-                                DEF_PRE_BLOCK, DEF_PRE_FRAME, DEF_PRE_ALT, DEF_N_CDR, DEF_N_VIOL};
+                                DEF_PRE_BLOCK, DEF_PRE_FRAME, DEF_PRE_ALT, DEF_N_CDR, DEF_N_VIOL,
+                                SLIP_FRAMES};
 endpackage
 
 `default_nettype wire

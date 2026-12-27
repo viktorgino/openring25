@@ -12,6 +12,7 @@
 // have the same sign. Then both get the limit.
 `default_nettype none
 
+(* keep_hierarchy *)  // specs/gateware.md section 3.4
 module or25_clock_loop (
     input  wire         clk,
     input  wire         rst,
@@ -29,7 +30,8 @@ module or25_clock_loop (
     input  wire  [15:0] slip,
     output logic [16:0] trim,
     output logic        align,
-    output logic [2:0]  state
+    output logic [2:0]  state,
+    output logic        ready
 );
     localparam logic [2:0] MANUAL  = 3'd0;
     localparam logic [2:0] HOLD    = 3'd1;
@@ -140,6 +142,10 @@ module or25_clock_loop (
             endcase
         end
     end
+
+    // The first sum in FAST asks for the alignment, and with the second one it has been done
+    always_ff @(posedge clk)
+        ready <= !rst && (state == FAST || state == TRACK) && skip_updates == 2'd0;
 
     always_ff @(posedge clk) begin
         if (phase == DECIDE) begin

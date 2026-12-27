@@ -16,6 +16,21 @@ module or25_tx_io (
     // One enable per source, so that no source can get through while the mode changes.
     // One register per clock, so that the way to the pin has a whole clk_fast period.
     (* keep *) logic ui_sys, bypass_en, send_en;
+    // The receiver pin is at the other end of the chip. One stage in the middle halves the way,
+    // and has a fixed place, because the placer can leave it at one of the ends.
+    wire half_way_rise, half_way_fall;
+    (* BEL = "X12/Y15/lc0" *)
+    SB_DFF half_way_rise_reg (
+        .C(clk_fast),
+        .D(fast_rise),
+        .Q(half_way_rise)
+    );
+    (* BEL = "X12/Y15/lc1" *)
+    SB_DFF half_way_fall_reg (
+        .C(clk_fast),
+        .D(fast_fall),
+        .Q(half_way_fall)
+    );
     (* keep *) logic out_rise, out_fall0;
     wire out_fall1;
     wire unused_in0, unused_in1;
@@ -32,8 +47,8 @@ module or25_tx_io (
         send_en   <= mode == 2'd2;
     end
     always @(posedge clk_fast) begin
-        out_rise  <= (bypass_en && fast_rise) || (send_en && ui_sys);
-        out_fall0 <= (bypass_en && fast_fall) || (send_en && ui_sys);
+        out_rise  <= (bypass_en && half_way_rise) || (send_en && ui_sys);
+        out_fall0 <= (bypass_en && half_way_fall) || (send_en && ui_sys);
     end
 
     // The cell takes the second value of a pair half a period after the first one, when out_fall0

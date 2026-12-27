@@ -7,6 +7,7 @@
 // depend on the rate and the trim come from elsewhere.
 `default_nettype none
 
+(* keep_hierarchy *)  // specs/gateware.md section 3.4
 module or25_si5351 (
     input  wire         clk,
     input  wire         rst,

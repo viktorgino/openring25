@@ -19,7 +19,13 @@ module or25_frame_buffer_bench;
     );
     assign {rst, byte_valid, byte_idx, byte_data, frame_end, frame_bmc_ok, frame_parity_ok, lost,
             bd_valid, bd, ui_cnt, rd_idx} = drive;
-    or25_frame_buffer dut (.*);
+
+    // The second reader asks for the same byte and must get the same answer
+    logic [7:0] rd1_data, rd2_data;
+    wire  [5:0] rd2_idx = rd_idx;
+    assign rd_data = rd1_data === rd2_data ? rd1_data : 'x;
+    wire ui_start = ui_cnt == 10'd0;
+    or25_frame_buffer dut (.rd_data(rd1_data), .*);
 endmodule
 
 // Contains a stand-in for or25_frame_buffer with the same latency. The table writes the next
@@ -61,7 +67,8 @@ module or25_slot_rx_bench;
     always @(posedge clk) map_entry <= run_map[{map_slot, 3'd0} +: 8];
 
     or25_slot_rx dut (
-        .clk, .rst, .ui_cnt, .bd_valid, .bd, .map_slot, .map_entry, .run_lsb_first,
+        .clk, .rst, .ui_start(ui_cnt == 10'd0), .bd_valid, .bd, .map_slot, .map_entry,
+        .run_lsb_first,
         .rd_idx, .rd_data, .rd_active, .slot_valid, .slot_idx, .slot_word
     );
 endmodule
@@ -96,7 +103,8 @@ module or25_i2s_bench;
     end
 
     or25_i2s dut (
-        .clk, .rst, .ui_cnt, .cfg_tdm, .cfg_mclk_512, .slot_valid, .slot_idx, .slot_word,
+        .clk, .rst, .ui_cnt, .ui_start(ui_cnt == 10'd0), .cfg_tdm, .cfg_mclk_512,
+        .slot_valid, .slot_idx, .slot_word,
         .cap_valid, .cap_idx, .cap_word, .i2s_mclk, .i2s_bclk, .i2s_lrclk, .i2s_sdout, .i2s_sdin
     );
 endmodule
@@ -121,7 +129,8 @@ module or25_slot_tx_bench;
     always @(posedge clk) map_entry <= run_map[{map_slot, 3'd0} +: 8];
 
     or25_slot_tx dut (
-        .clk, .rst, .ui_cnt, .run_en, .bd_valid, .bd, .map_slot, .map_entry, .run_lsb_first,
+        .clk, .rst, .ui_cnt, .ui_start(ui_cnt == 10'd0), .run_en, .bd_valid, .bd,
+        .map_slot, .map_entry, .run_lsb_first,
         .cap_valid, .cap_idx, .cap_word, .ins_req, .ins_idx, .ins_mask, .ins_data
     );
 endmodule
@@ -132,7 +141,7 @@ module or25_record_fifo_bench #(
 );
     logic               clk, rst, wr_valid, wr_commit, wr_abort, rd_ready, dropped, rd_valid;
     logic [31:0]        wr_data, wr_header, rd_data;
-    logic [ADDR_BITS:0] level;
+    logic [ADDR_BITS:0] level, total;
     logic [68:0]        drive;
 
     or25_player #(.IN_BITS(69), .OUT_BITS(56)) player (

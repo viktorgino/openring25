@@ -6,6 +6,7 @@ module or25_i2s (
     input  wire         clk,
     input  wire         rst,
     input  wire  [9:0]  ui_cnt,
+    input  wire         ui_start,
     input  wire         cfg_tdm,
     input  wire         cfg_mclk_512,
     input  wire         slot_valid,
@@ -26,7 +27,7 @@ module or25_i2s (
     logic       new_bit;  // first cycle of a bit clock
 
     always_comb begin
-        tick    = ui_cnt == 10'd0;
+        tick    = ui_start;
         m       = cfg_tdm ? ui_cnt[9:2] : {2'd0, ui_cnt[9:4]};
         new_bit = ui_cnt[1:0] == 2'd0 && (cfg_tdm || ui_cnt[3:2] == 2'd0);
     end
@@ -90,7 +91,7 @@ module or25_i2s (
     logic       ticked;    // a frame has begun since the reset
     logic [2:0] next_idx;  // the word after the one reported last
     logic       word_end, word_end_q;
-    logic [2:0] word_idx;
+    logic [2:0] word_idx, idx_q;
 
     always_comb begin
         word_end = new_bit && m[4:0] == 5'd1;
@@ -98,6 +99,7 @@ module or25_i2s (
     end
 
     always_ff @(posedge clk) begin
+        idx_q <= word_idx;
         if (rst) begin
             ticked     <= 1'b0;
             next_idx   <= 3'd0;
@@ -108,9 +110,9 @@ module or25_i2s (
         end else begin
             if (tick) ticked <= 1'b1;
             word_end_q <= word_end;
-            if (word_end) cap_idx <= word_idx;
+            if (word_end_q) cap_idx <= idx_q;
             // No word without its frame: after a reset or a jump, wait for slot 0
-            cap_valid <= word_end_q && ticked && (cap_idx == 3'd0 || cap_idx == next_idx);
+            cap_valid <= word_end_q && ticked && (idx_q == 3'd0 || idx_q == next_idx);
             if (cap_valid) next_idx <= cap_idx + 3'd1;
             if (new_bit) cap_word <= {cap_word[30:0], i2s_sdin};
         end

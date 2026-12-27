@@ -7,6 +7,7 @@ module or25_master_source (
     input  wire        rst,
     input  wire        en,
     input  wire  [9:0] ui_cnt,
+    input  wire        ui_start,
     input  wire  [3:0] run_bd,
     input  wire        lock_stable,
     input  wire        byte_req,
@@ -25,12 +26,14 @@ module or25_master_source (
     // ---- Preamble and boundary descriptor ----
     logic [3:0] frame_no;     // of the frame that begins with the next ui_cnt = 0
     logic       first_frame;  // frame_no is 0
+    logic       started;      // ui_cnt was 0, so pre_type has been used
 
     always_ff @(posedge clk) begin
+        started <= en && ui_start;
         if (rst || !en) begin
             frame_no    <= 4'd0;
             first_frame <= 1'b1;
-        end else if (ui_cnt == 10'd0) begin
+        end else if (started) begin
             frame_no    <= frame_no + 4'd1;
             first_frame <= frame_no == 4'd15;
         end

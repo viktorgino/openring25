@@ -17,6 +17,7 @@
 //   tx_on               (261 ns) after the last bit of the byte before, and at least 2 T after.
 `default_nettype none
 
+(* keep_hierarchy *)  // specs/gateware.md section 3.4
 module or25_spi_slave (
     input  wire         clk,
     input  wire         rst,

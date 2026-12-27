@@ -35,7 +35,7 @@ module record_fifo_props (
     (* anyseq *) logic [31:0] wr_data, wr_header;
     logic dropped, rd_valid;
     logic [31:0] rd_data;
-    logic [ADDR_BITS:0] level;
+    logic [ADDR_BITS:0] level, total;
 
     or25_record_fifo #(.ADDR_BITS(ADDR_BITS), .USE_SPRAM(0)) dut (.*);
 
@@ -247,11 +247,11 @@ module record_fifo_props (
 `ifdef COVER
     // ---- The assumptions leave room for all of this ----
     logic       drop_seen = 1'b0, abort_seen = 1'b0, both;
-    logic [3:0] total = 4'd0;
+    logic [3:0] words_out = 4'd0;
     always @(posedge clk) begin
         if (started && dropped) drop_seen <= 1'b1;
         if (wr_abort && body > 1) abort_seen <= 1'b1;
-        if (take && total != 4'd15) total <= total + 4'd1;
+        if (take && words_out != 4'd15) words_out <= words_out + 4'd1;
     end
     always_comb begin
         both = started && take && rd_data[0] && seen == 2'd1 && at_start == DONE;
@@ -259,7 +259,7 @@ module record_fifo_props (
         header_and_first_word: cover (both && pair == 2'd0);
         neighbours_across_a_drop: cover (both && pair == 2'd1 && drop_seen);
         kept_after_an_abort: cover (both && pair == 2'd2 && abort_seen);
-        wrap_around: cover (both && total > DEPTH);
+        wrap_around: cover (both && words_out > DEPTH);
     end
 `endif
 endmodule

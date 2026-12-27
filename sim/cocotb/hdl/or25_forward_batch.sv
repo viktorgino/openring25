@@ -51,7 +51,7 @@ module or25_forward_batch (
     wire [15:0] ins = req2 ? answer2 : wrong;
 
     or25_forward dut (
-        .clk, .rst, .en, .ui_cnt, .locked, .pos_n, .pos_ui, .pos_cnt,
+        .clk, .rst, .en, .ui_cnt, .ui_start(ui_cnt == 10'd0), .locked, .pos_n, .pos_ui, .pos_cnt,
         .cfg_pre_frame, .cfg_msb_first, .cfg_parity_bd,
         .ins_req, .ins_idx, .ins_mask(ins[15:8]), .ins_data(ins[7:0]), .forwarding, .tx_ui
     );

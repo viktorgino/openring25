@@ -51,11 +51,12 @@ module or25_tb_master_source (
     end
 
     or25_master_source master_source (
-        .clk, .rst, .en, .ui_cnt, .run_bd, .lock_stable, .byte_req, .byte_idx,
+        .clk, .rst, .en, .ui_cnt, .ui_start(ui_cnt == 10'd0), .run_bd, .lock_stable,
+        .byte_req, .byte_idx,
         .rd_idx, .rd_data, .ins_mask, .ins_data, .pre_type, .bd, .status, .byte_data
     );
     or25_tx_frame tx_frame (
-        .clk, .rst, .en, .ui_cnt,
+        .clk, .rst, .en, .ui_cnt, .ui_start(ui_cnt == 10'd0),
         .cfg_pre_block(8'hE8), .cfg_pre_frame(8'hE2), .cfg_pre_alt(8'hE4),
         .cfg_msb_first(1'b1), .cfg_parity_bd(1'b1),
         .pre_type, .bd, .status, .byte_req, .byte_idx, .byte_data, .tx_ui

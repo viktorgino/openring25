@@ -105,6 +105,7 @@ Frame generator, `frame_format.yaml` and `phy_layer.md`. Model: `Or25Frame.encod
 | `clk`, `rst` | in | 1 | |
 | `en` | in | 1 | Send frames. Looked at only in cycles with `ui_cnt = 0`. |
 | `ui_cnt` | in | 10 | Local frame counter, `local_cnt` of `or25_pfd`. Counts up by 1 per cycle, 1023 is followed by 0. |
+| `ui_start` | in | 1 | `ui_cnt` is 0. From a register, `local_start` of `or25_pfd`, because decoding 10 bits takes too long. |
 | `cfg_pre_block`, `cfg_pre_frame`, `cfg_pre_alt` | in | 8 each | As in section 2.2 |
 | `cfg_msb_first` | in | 1 | `FrameWireProfile.msb_first` |
 | `cfg_parity_bd` | in | 1 | `FrameWireProfile.parity_covers_bd` |
@@ -139,6 +140,7 @@ Phase and frequency detector, `clocking_cdr.md` section 5.1. Model: `Or25PhaseDe
 | `cfg_settle_frames` | in | 12 | 1 to 4095 |
 | `cfg_slip_frames` | in | 12 | 1 to 4095 |
 | `local_cnt` | out | 10 | Local frame counter |
+| `local_start` | out | 1 | `local_cnt` is 0, also in reset |
 | `phase_err` | out | 10 | Signed. Keeps its last value between results. |
 | `phase_valid` | out | 1 | Set for one cycle with a new `phase_err` |
 | `slip` | out | 16 | Signed. Only the result saturates at $\pm 32767$, not the running count. Keeps its last value between results. |
@@ -181,16 +183,98 @@ The cells take or give the second value of a pair at the falling edge of `clk_fa
 
 ## 3. Top Level, `or25_top`
 
-The ports have the names in `hw/pins.pcf`. The top level grows with the gateware. Until the parts exist:
+The ports have the names in `hw/pins.pcf`. What the host sees is in `host_interface.md`. This section says how the parts are connected and what the pins do.
 
-- `fot_tx` stays dark. There is no way to switch it on, because of rule 4 in `SOURCES.md` section 1.
-- Nothing sets up the `Si5351A`. `clk_ref` must come from a chip that something else has started, otherwise the PLL does not lock and both LEDs stay off.
-- `i2c_scl` and `i2c_sda` are released, `hspi_miso` is not driven, `hspi_irq_n` and `uart_tx` are 1, and the I2S outputs are 0.
-- `rx_test` repeats the received samples.
-- `led_green_n` is on (0) while preambles are being received: it goes on within 8 frames, stays on without flicker, and goes off within 100 frames after the last preamble. Noise can also light it, because there is no frame lock yet.
-- `led_red_n` is on while the PLL is locked and `fot_rx_status` reports no light.
-- Both LEDs are off (1) while the PLL is not locked, also if `clk_sys` has stopped. The LED pins are open drain in hardware, so 1 means released. `nextpnr-ice40` has no `SB_IO_OD` cell, so they are plain outputs.
-- The reset for `clk_sys` is held while the PLL is not locked, and released in step with `clk_sys`.
+**Source:** `ORIGINAL`
+
+| Parameter | Default | Meaning |
+| :--- | :---: | :--- |
+| `ALLOW_TX` | 0 | 0: the transmitter and everything that only it needs do not exist, and `fot_tx` is a constant 0. 1: they exist. Rule 4 in `SOURCES.md` section 1 says when a build with 1 may be used. |
+
+### 3.1 Clocks and Resets
+
+**Source:** `ORIGINAL`, frequencies from `clocking_cdr.md` section 2 and `host_interface.md` section 1
+
+| Clock | Drives | Reset |
+| :--- | :--- | :--- |
+| `clk_host` | Host port, clock control, LEDs | On for the first 128 cycles after configuration, never again |
+| `clk_sys` | Everything else but the I/O cells | On while the PLL is not locked or `CORE_CTRL.run = 0`. It starts at once, even if `clk_sys` has stopped, lasts at least 16 cycles, and ends in step with `clk_sys`. |
+| `clk_fast` | The I/O cells of `fot_rx`, `fot_tx` and `rx_test` | None |
+
+- `pll_lock` may drop for less than a cycle of `clk_host`. That resets `clk_sys` all the same, so the `clk_host` side of each crossing takes its reset from the reset of `clk_sys` and not from `pll_lock`. `CORE_STATUS.pll_locked` goes to 0 for at least one cycle.
+- After configuration the gateware sets up the `Si5351A` without help from the host. `clk_ref` then starts, the PLL locks, and the host sets `run`.
+- While `clk_ref` is missing, the registers work, and only the `clk_sys` side stands still. When it comes back, reception starts again without the host. The counters keep their values, the records are lost.
+- A new `CLOCK_CTRL.rate` sets up the chip again. `CORE_STATUS.pll_locked` goes to 0 in between if `clk_ref` stops. The host may do this with `run = 1`.
+
+### 3.2 Crossings Between the Clocks
+
+All crossings are in `or25_top`, except those inside `or25_spi_slave`, `or25_record_port` and `or25_slot_map`.
+
+**Source:** `ORIGINAL`
+
+| Signals | Way |
+| :--- | :--- |
+| `cfg_` settings | None. They change only while `clk_sys` is in reset. |
+| `run_` settings | `or25_sync_bits`. The role counts as 0 (off) while `CLOCK_STATUS.ready = 0`, because `clk_ref` may stop at any moment then. |
+| Slot maps | `or25_slot_map` |
+| Status in `CORE_STATUS` | `or25_sync_snapshot`, held at 0 while the PLL is not locked or `run = 0`. `pll_locked` and `light` do not come from `clk_sys` and are always right. |
+| Events and counters | `or25_sync_pulse`, one for each |
+| Phase sum and slip count for `or25_clock_loop` | Together, so that a pair from the same frame arrives in the same cycle |
+| `align` from `or25_clock_loop` | `or25_sync_pulse` |
+| Records | `or25_record_port`, 16384 words for `CAPTURE_DATA` and 512 for `CONTROL_DATA` |
+
+**Source:** `ORIGINAL`
+
+| Register field | Counts or shows |
+| :--- | :--- |
+| `IRQ_STATUS.lock_gained`, `lock_lost`, `LOCK_COUNT.low` | `locked` of `or25_frame_lock` going to 1; its `lost`, for the event and for the counter |
+| `LOCK_COUNT.high` | `block_locked` of `or25_block_sync` going to 0 |
+| `FRAME_ERRORS.low`, `.high` | `frame_end` with `frame_bmc_ok = 0`; with `frame_bmc_ok = 1` and `frame_parity_ok = 0` |
+| `BLOCK_COUNT.low`, `.high` | `blk_valid`; `blk_valid` with `blk_crc_ok = 0` |
+| `IRQ_STATUS.ring_changed` | Each change of `CORE_STATUS.ring_closed`, also when a stop of `clk_sys` or `run = 0` sets it to 0 |
+| `IRQ_STATUS.pll_lost` | `CORE_STATUS.pll_locked` going to 0 |
+
+- A reset of the `clk_sys` side is not a loss of lock: it gives no `lock_lost` and counts nothing.
+
+### 3.3 Pins
+
+**Source:** `ORIGINAL`
+
+| Pin | Function |
+| :--- | :--- |
+| `fot_rx`, `fot_rx_status` | Receiver. `fot_rx_status` is 0 while there is light. |
+| `rx_test` | Repeats the samples of `fot_rx` whenever the PLL runs |
+| `fot_tx` | Section 2.7, with the role from `CORE_CTRL` through section 8.1. Dark while `rst = 1` and while the clock chip is not set up. |
+| `i2c_scl`, `i2c_sda` | Section 7.1. Open drain: pulled low or released, never driven high. |
+| `hspi_*` | `host_interface.md`. `hspi_miso` is driven only while `hspi_cs_n = 0`. |
+| `i2s_*` | Section 5.3. 0 while `rst = 1`. `i2s_sdin` passes one register before `or25_i2s`. |
+| `led_green_n` | 0 (on) while `CORE_STATUS.frame_locked = 1` |
+| `led_red_n` | 0 (on) while the PLL is locked and there is no light |
+| `uart_tx` | 1. `uart_rx` is not used. |
+
+- Both LEDs are off (1) while the PLL is not locked. The LED pins are open drain in hardware, so 1 means released. `nextpnr-ice40` has no `SB_IO_OD` cell, so they are plain outputs.
+- **Known limit:** the output cell of `fot_tx` belongs to `clk_fast`. If `clk_ref` stops while the node sends, the pin keeps its last level, which can be light, until the clock is back. A broken `Si5351A` or oscillator is the only cause, because a planned stop turns the transmitter off first. A steady level carries no signal, so the next node sees a dark or a stuck input and not wrong frames.
+
+### 3.4 Synthesis
+
+**Source:** `ORIGINAL`, measured on UP5K-SG48 with the tool versions of CI
+
+- `synth_ice40 -dsp -device u`. Without `-device u` Yosys counts with the delays of another iCE40.
+- Yosys saves area on every path that is shorter than the longest one it works on at the same time. `clk_host` has twice the period, so its logic would make the paths of `clk_sys` longer. The large modules on `clk_host` and `or25_cdr` therefore have the attribute `keep_hierarchy`.
+
+### 3.5 Time to Work
+
+With a signal that keeps the limits of `phy_layer.md`, and the start values of all settings:
+
+**Source:** `ORIGINAL`
+
+| From | To | At most |
+| :--- | :--- | :--- |
+| End of configuration | `CLOCK_STATUS.ready = 1`, if the chip answers | 20 ms |
+| PLL locked and `run = 1`, with frames arriving | `CORE_STATUS.frame_locked = 1` | 32 frames |
+| Frame lock | First audio samples and first capture record with the data of a received frame | 8 frames |
+| Frame lock | Block lock | 48 frames |
+| Frame lock, with role slave and `CLOCK_CTRL.track = 1` | `CORE_STATUS.tx_mode = 2`, on a ring up to 1100 ppm off the nominal rate | 60 ms |
 
 ## 4. Framing, `rtl/framing`
 
@@ -286,7 +370,7 @@ The buffer has one place for each position modulo 32. The receive side writes th
 | :--- | :---: | :---: | :--- |
 | `clk`, `rst` | in | 1 | |
 | `en` | in | 1 | Send frames. Looked at only in cycles with `ui_cnt = 0`, as in `or25_tx_frame`. |
-| `ui_cnt` | in | 10 | Local frame counter, as in `or25_tx_frame` |
+| `ui_cnt`, `ui_start` | in | 10, 1 | Local frame counter, as in `or25_tx_frame` |
 | `locked`, `pos_n`, `pos_ui`, `pos_cnt` | in | 1, 2, 2, 10 | From `or25_frame_lock` |
 | `cfg_pre_frame` | in | 8 | Preamble of filler frames, as in section 2.2 |
 | `cfg_msb_first`, `cfg_parity_bd` | in | 1 each | `FrameWireProfile` |
@@ -324,9 +408,10 @@ Payload of the last received frames, read with the local frame counter. Used for
 | `clk`, `rst` | in | 1 | |
 | `byte_valid`, `byte_idx`, `byte_data`, `frame_end`, `frame_bmc_ok`, `frame_parity_ok`, `lost` | in | 1, 6, 8, 1, 1, 1, 1 | A frame without both flags is pushed as `None` |
 | `bd_valid`, `bd` | in | 1, 4 | `bd_valid = 0` stands for `None` |
-| `ui_cnt` | in | 10 | |
+| `ui_start` | in | 1 | `ui_cnt` is 0: a tick. From `or25_pfd`. |
 | `rd_idx` | in | 6 | Frame byte 1 to 60 to read from the frame chosen by the last tick |
 | `rd_data` | out | 8 | The byte. Latency 2 from `rd_idx`. 0 for other numbers and while the model's `tick` gave `None`. |
+| `rd2_idx`, `rd2_data` | in, out | 6, 8 | The same for a second reader |
 | `rd_active` | out | 1 | The last `tick` gave a frame |
 | `underflow`, `overflow` | out | 1 each | Pulse when the model's counter of that name goes up |
 
@@ -343,7 +428,7 @@ Takes the samples for the audio slots out of the frame buffer. Model: `extract_s
 | Port | Direction | Width | Meaning |
 | :--- | :---: | :---: | :--- |
 | `clk`, `rst` | in | 1 | |
-| `ui_cnt` | in | 10 | |
+| `ui_start` | in | 1 | `ui_cnt` is 0: a tick. From `or25_pfd`. |
 | `bd_valid`, `bd` | in | 1, 4 | Looked at once per frame, within 8 cycles after the tick |
 | `map_slot`, `map_entry` | out, in | 3, 8 | To `or25_slot_map`. The entry of a slot is `size - 1` in bits 7 to 6 and `first_byte` in bits 5 to 0. |
 | `run_lsb_first` | in | 1 | `SlotMap.lsb_first` of all slots |
@@ -362,7 +447,7 @@ Serial audio port, `clocking_cdr.md` section 6.1. It always sends clocks.
 | Port | Direction | Width | Meaning |
 | :--- | :---: | :---: | :--- |
 | `clk`, `rst` | in | 1 | |
-| `ui_cnt` | in | 10 | |
+| `ui_cnt`, `ui_start` | in | 10, 1 | Local frame counter, as in `or25_tx_frame` |
 | `cfg_tdm` | in | 1 | 0: I2S with 2 slots. 1: TDM with 8 slots. |
 | `cfg_mclk_512` | in | 1 | Master clock $512 \cdot f_s$ instead of $256 \cdot f_s$ |
 | `slot_valid`, `slot_idx`, `slot_word` | in | 1, 3, 32 | Words for the next frame |
@@ -393,7 +478,7 @@ Puts captured words into the frames that are sent. Model: `place_slots`.
 | Port | Direction | Width | Meaning |
 | :--- | :---: | :---: | :--- |
 | `clk`, `rst` | in | 1 | |
-| `ui_cnt` | in | 10 | |
+| `ui_cnt`, `ui_start` | in | 10, 1 | Local frame counter, as in `or25_tx_frame` |
 | `run_en` | in | 1 | Allow changes to the frame |
 | `bd_valid`, `bd` | in | 1, 4 | |
 | `map_slot`, `map_entry`, `run_lsb_first` | out, in, in | 3, 8, 1 | As in section 5.2, for the direction to the ring |
@@ -421,8 +506,10 @@ FIFO for records of 32-bit words. A record becomes readable only when it is comp
 | `dropped` | out | 1 | Pulse: a record did not fit and was thrown away |
 | `rd_valid`, `rd_data`, `rd_ready` | out, out, in | 1, 32, 1 | Words in order. A word is taken in each cycle with `rd_valid` and `rd_ready`. `rd_data` stays the same while `rd_valid = 1` and `rd_ready = 0`. |
 | `level` | out | `ADDR_BITS + 1` | Words of complete records not yet taken, at most 8 cycles old |
+| `total` | out | `ADDR_BITS + 1` | Words of all complete records since the reset, modulo $2^{\text{ADDR\_BITS} + 1}$ |
 
 - `wr_valid`, `wr_commit` and `wr_abort` come at least 8 cycles apart from each other.
+- `or25_record_writer` is the write side: it says where each word goes and which records are thrown away. `or25_record_port` uses it too.
 - A record of $n$ body words needs $n + 1$ places. At least $2^{\text{ADDR\_BITS}} - 4$ places are usable. A record that does not fit when one of its words or its header arrives is dropped as a whole, with one `dropped` pulse at its `wr_commit`. The records before it stay intact, and the next record starts afresh.
 - A committed record can be read at most 16 cycles later. With `rd_ready = 1`, at least one word comes every 4 cycles.
 
@@ -521,7 +608,7 @@ SPI port to a simple register bus. Its shift registers run on `spi_sck`, everyth
 
 ### 6.3 `or25_record_port`
 
-Brings the records of section 5.6 to the host. Contains one `or25_record_fifo` and one `or25_async_fifo`.
+Brings the records of section 5.6 to the host. With `USE_SPRAM = 1` it contains one `or25_record_fifo` and one `or25_async_fifo`, because an SPRAM has one port and one clock. Otherwise a block RAM is written on one clock and read on the other.
 
 **Source:** `ORIGINAL`
 
@@ -621,6 +708,7 @@ The loop filter. Model: `Or25ClockLoop`.
 | `trim` | out | 17 | |
 | `align` | out | 1 | Pulse for each step of the model with `align` |
 | `state` | out | 3 | `ClockLoopState` |
+| `ready` | out | 1 | The model is in `FAST` or `TRACK`, and `align` has been carried out: 1 from the second `sum_valid` after the slip count that led to `FAST` |
 
 - The model takes one step whenever `sum_valid` or `slip_valid` is set, or `locked` or `run_manual` changes, or `run_manual_trim` changes while `run_manual = 1`. `fast_updates`, `fast_limit` and `reacquire_limit` have the model's defaults.
 - Such events are at least 64 cycles apart, except that `sum_valid` and `slip_valid` may come together and then are one step. The outputs show the result at most 64 cycles after the event.
@@ -645,8 +733,8 @@ Decides what the transmitter does, `phy_layer.md` section 6.2.
 | `run_wake` | in | 1 | A slave sends although it gets no light |
 | `light` | in | 1 | From `fot_rx_status`, already synchronised |
 | `settled` | in | 1 | From `or25_pfd` |
-| `loop_ready` | in | 1 | The clock loop is in `FAST` or `TRACK` |
-| `ui_cnt` | in | 10 | |
+| `loop_ready` | in | 1 | `ready` of `or25_clock_loop`. A slave must not send before the alignment, because that makes the local frame counter jump. |
+| `ui_start` | in | 1 | `local_start` of `or25_pfd` |
 | `tx_mode` | out | 2 | `mode` of `or25_tx_io` |
 | `forward_en`, `master_en` | out | 1 each | `en` of `or25_forward` and of `or25_tx_frame` |
 
@@ -673,7 +761,7 @@ What a TimingMaster puts into its frames: the payload that has gone round the ri
 | Port | Direction | Width | Meaning |
 | :--- | :---: | :---: | :--- |
 | `clk`, `rst` | in | 1 | |
-| `en`, `ui_cnt` | in | 1, 10 | As for `or25_tx_frame` |
+| `en`, `ui_cnt`, `ui_start` | in | 1, 10, 1 | As for `or25_tx_frame` |
 | `run_bd` | in | 4 | Boundary descriptor to send on a closed ring. Values below 6 count as 4. |
 | `lock_stable` | in | 1 | From `or25_ring_monitor` |
 | `byte_req`, `byte_idx` | in | 1, 6 | From `or25_tx_frame` |

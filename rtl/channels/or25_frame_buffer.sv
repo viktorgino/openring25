@@ -17,30 +17,42 @@ module or25_frame_buffer (
     input  wire        lost,
     input  wire        bd_valid,
     input  wire  [3:0] bd,
-    input  wire  [9:0] ui_cnt,
+    input  wire        ui_start,   // ui_cnt is 0
     input  wire  [5:0] rd_idx,
     output logic [7:0] rd_data,
+    input  wire  [5:0] rd2_idx,    // a second reader of the same frame
+    output logic [7:0] rd2_data,
     output logic       rd_active,
     output logic       underflow,
     output logic       overflow
 );
     // ---- Memory ----
     logic [2:0] wr_place, rd_place;
-    logic [7:0] rd_q;
+    logic [7:0] rd_q, rd2_q;
+    // One copy for each reader, because a block RAM has one read port
     (* ram_style = "block" *) logic [7:0] mem [0:511];
+    (* ram_style = "block" *) logic [7:0] mem2 [0:511];
 
     always_ff @(posedge clk) begin
-        if (byte_valid) mem[{wr_place, byte_idx}] <= byte_data;
-        rd_q <= mem[{rd_place, rd_idx}];
+        if (byte_valid) begin
+            mem[{wr_place, byte_idx}]  <= byte_data;
+            mem2[{wr_place, byte_idx}] <= byte_data;
+        end
+        rd_q  <= mem[{rd_place, rd_idx}];
+        rd2_q <= mem2[{rd_place, rd2_idx}];
         // Never needed. Saying so saves the logic for a defined result in the block RAM.
         if (byte_valid && {wr_place, byte_idx} == {rd_place, rd_idx}) rd_q <= 'x;
+        if (byte_valid && {wr_place, byte_idx} == {rd_place, rd2_idx}) rd2_q <= 'x;
     end
 
-    logic rd_ok;
+    logic rd_ok, rd2_ok;
     always_ff @(posedge clk) begin
-        rd_ok <= !rst && rd_active && rd_idx != 6'd0 && rd_idx <= 6'd60;
+        rd_ok  <= !rst && rd_active && rd_idx != 6'd0 && rd_idx <= 6'd60;
+        rd2_ok <= !rst && rd_active && rd2_idx != 6'd0 && rd2_idx <= 6'd60;
         if (rst || !rd_ok) rd_data <= 8'd0;
         else rd_data <= rd_q;
+        if (rst || !rd2_ok) rd2_data <= 8'd0;
+        else rd2_data <= rd2_q;
     end
 
     // ---- When to push and tick ----
@@ -64,7 +76,7 @@ module or25_frame_buffer (
             tick       <= 1'b0;
         end else begin
             end_delay  <= {end_delay[3:0], frame_end};
-            tick_waits <= ui_cnt == 10'd0 || (tick_waits && !tick_next);
+            tick_waits <= ui_start || (tick_waits && !tick_next);
             tick       <= tick_next;
         end
     end

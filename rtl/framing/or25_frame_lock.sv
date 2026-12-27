@@ -42,7 +42,8 @@ module or25_frame_lock (
     logic [9:0] next_cnt;    // position of the next UI of stage 2
     logic       near_start;  // next_cnt was below 8 in the cycle before
     logic       v0_q, v1_q;  // v0 and v1 in stage 2
-    logic       ends3, ends2;  // next_cnt ends in 3 or 2 after the UIs in stage 2
+    logic [1:0] in_cnt;      // position of the next UI of stage 1, modulo 4: next_cnt and the
+                             // UIs in stage 2, but from a register
     logic       at7, at6;    // the first or the second UI is at position 7, a checkpoint
     logic       last_try;    // the next checkpoint may complete the lock or the loss
     logic       jump;        // next_cnt does not simply count, so there is no checkpoint next
@@ -59,10 +60,8 @@ module or25_frame_lock (
         hit1  = in_pre1 != or25_pkg::PRE_NONE;
         // near_start is late by a cycle. That does no harm: from position 0 to 4 it takes at
         // least 2 cycles, and position 8 or 9 does not look like 4 to 7.
-        ends3 = next_cnt[1:0] == (v1_q ? 2'd1 : v0_q ? 2'd2 : 2'd3);
-        ends2 = next_cnt[1:0] == (v1_q ? 2'd0 : v0_q ? 2'd1 : 2'd2);
-        at7   = near_start && next_cnt[2] && ends3;
-        at6   = near_start && next_cnt[2] && ends2;
+        at7   = near_start && next_cnt[2] && in_cnt == 2'd3;
+        at6   = near_start && next_cnt[2] && in_cnt == 2'd2;
     end
 
     logic [1:0] ui_q, check_pre;
@@ -104,8 +103,8 @@ module or25_frame_lock (
             hit1_q    <= hit1;
             dark0_q   <= dark0;
             dark1_q   <= dark1;
-            done0     <= next_cnt[3:2] == 2'd3 && ends3 && v0;
-            done1     <= next_cnt[3:2] == 2'd3 && ends2 && v1;
+            done0     <= next_cnt[3:2] == 2'd3 && in_cnt == 2'd3 && v0;
+            done1     <= next_cnt[3:2] == 2'd3 && in_cnt == 2'd2 && v1;
         end
         // state[0] and last_try change only right after a checkpoint, so they are settled here
         if (rst || jump) begin
@@ -152,6 +151,7 @@ module or25_frame_lock (
         // next_cnt does not matter, so it need not wait for the preamble.
         if (keep) next_cnt <= next_cnt + {8'd0, v1_q, v0_q && !v1_q};
         else next_cnt <= {9'd4, hit0_q && !dark0_q && v1_q};
+        in_cnt <= (keep ? in_cnt : {1'b0, hit0_q && !dark0_q && v1_q}) + {v1, v0 && !v1};
         if (!keep) tries_left <= cfg_k_lock;
         else if (check) tries_left <= renew ? cfg_k_loss : tries_left - 4'd1;
         if (rst) begin

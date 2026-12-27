@@ -12,7 +12,7 @@ module or25_node_ctl #(
     input  wire        light,
     input  wire        settled,
     input  wire        loop_ready,
-    input  wire  [9:0] ui_cnt,
+    input  wire        ui_start,  // first cycle of a frame of the local counter
     output logic [1:0] tx_mode,
     output logic       forward_en,
     output logic       master_en
@@ -24,18 +24,19 @@ module or25_node_ctl #(
     // ---- Light ----
     // change_cnt counts frame starts since light was last equal to lit. The first of them ends
     // a part of a frame only, so n whole frames have passed when it is n and the next one comes.
-    logic       frame_start, lit;
+    logic       lit;
     logic [4:0] change_cnt;
 
-    always_comb frame_start = ui_cnt == 10'd0;
+    logic started;  // ui_start one cycle later, where that is early enough
 
     always_ff @(posedge clk) begin
+        started <= ui_start;
         if (rst) begin
             lit        <= 1'b0;
             change_cnt <= 5'd0;
         end else if (light == lit) begin
             change_cnt <= 5'd0;
-        end else if (frame_start) begin
+        end else if (started) begin
             change_cnt <= change_cnt + 5'd1;
             if (change_cnt == (lit ? 5'd16 : 5'd2)) lit <= light;
         end
@@ -46,9 +47,11 @@ module or25_node_ctl #(
     logic forward, master, next_forward, next_master;
     logic bypass, frames;  // tx_mode is 1 or 2
     logic from_master;     // source of the frames that are being sent
+    logic keep_forward;    // next_forward for the cycles with forward = 1, which is less to decide
 
     always_comb begin
         next_master  = run_role == ROLE_MASTER;
+        keep_forward = run_role == ROLE_SLAVE && (run_wake || lit);
         next_forward = run_role == ROLE_SLAVE &&
                        (run_wake || (lit && (forward || (bypass && settled && loop_ready))));
     end
@@ -74,12 +77,13 @@ module or25_node_ctl #(
             bypass <= 1'b0;
             frames <= 1'b0;
         end else begin
-            // From one source to the other it is dark until the next frame starts
-            if (frames) frames <= from_master ? next_master : next_forward;
-            else frames <= frame_start && ((forward && next_forward) || (master && next_master));
+            // From one source to the other it is dark until the next frame starts. Frames from the
+            // ring are never sent without forward.
+            if (frames) frames <= from_master ? next_master : keep_forward;
+            else frames <= ui_start && ((forward && keep_forward) || (master && next_master));
 
             bypass <= lit && !frames && (run_role == ROLE_BYPASS || run_role == ROLE_SLAVE) &&
-                      (!forward || (bypass && !frame_start));
+                      (!forward || (bypass && !ui_start));
         end
     end
 
