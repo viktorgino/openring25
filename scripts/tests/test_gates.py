@@ -1,0 +1,189 @@
+# SPDX-License-Identifier: MIT
+"""Tests for the gate scripts: each gate must fail on the fault it exists to catch."""
+
+from __future__ import annotations
+
+import copy
+import importlib.util
+import pathlib
+from types import ModuleType
+from typing import Any
+
+import pytest
+
+SCRIPTS = pathlib.Path(__file__).resolve().parent.parent
+
+
+def _load(name: str) -> ModuleType:
+    spec = importlib.util.spec_from_file_location(name, SCRIPTS / f"{name}.py")
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+check_spdx = _load("check_spdx")
+check_timing = _load("check_timing")
+gen_regs = _load("gen_regs")
+
+
+# --- check_spdx ---------------------------------------------------------------------
+
+
+@pytest.fixture
+def spdx_repo(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> pathlib.Path:
+    monkeypatch.setattr(check_spdx, "REPO_ROOT", tmp_path)
+    (tmp_path / "hw" / "kicad").mkdir(parents=True)
+    return tmp_path
+
+
+def test_spdx_accepts_a_sidecar_for_files_without_comments(spdx_repo: pathlib.Path) -> None:
+    project = spdx_repo / "hw" / "kicad" / "board.kicad_pro"
+    project.write_text('{"board": {}}\n')
+    assert check_spdx.main() == 1
+
+    sidecar = project.with_name("board.kicad_pro.license")
+    sidecar.write_text("SPDX-License-Identifier: CERN-OHL-S-2.0\n")
+    assert check_spdx.main() == 0
+
+    sidecar.write_text("SPDX-License-Identifier: MIT\n")
+    assert check_spdx.main() == 1
+    sidecar.write_text("CERN-OHL-S-2.0\n")
+    assert check_spdx.main() == 1
+
+
+def test_spdx_sidecar_does_not_override_a_wrong_header(spdx_repo: pathlib.Path) -> None:
+    source = spdx_repo / "hw" / "board.py"
+    source.write_text("# SPDX-License-Identifier: MIT\n")
+    source.with_name("board.py.license").write_text(
+        "SPDX-License-Identifier: CERN-OHL-S-2.0\n"
+    )
+    assert check_spdx.main() == 1
+
+
+def test_spdx_checks_generated_files(spdx_repo: pathlib.Path) -> None:
+    generated = spdx_repo / "rtl" / "host" / "generated"
+    generated.mkdir(parents=True)
+    (generated / "or25_regs.sv").write_text("module or25_regs; endmodule\n")
+    assert check_spdx.main() == 1
+
+
+# --- check_timing -------------------------------------------------------------------
+
+
+def _report(
+    fast_constraint: float = 98.3477, f_to_s_ns: float = 4.38, launch: str = "posedge"
+) -> dict[str, Any]:
+    """Shape and values taken from a nextpnr-ice40 --report run of a small PLL design."""
+    return {
+        "fmax": {
+            "f": {"achieved": 202.92, "constraint": fast_constraint},
+            "s": {"achieved": 102.46, "constraint": 49.1739},
+        },
+        "critical_paths": [
+            {"from": "posedge s", "to": "posedge s", "path": [{"delay": 9.76}]},
+            {"from": "<async>", "to": "posedge f", "path": [{"delay": 30.0}]},
+            {
+                "from": f"{launch} f",
+                "to": "posedge s",
+                "path": [{"delay": 1.0}, {"delay": f_to_s_ns - 1.0}],
+            },
+        ],
+    }
+
+
+def test_timing_passes_when_both_clocks_are_constrained_and_met() -> None:
+    assert check_timing.find_problems(_report()) == []
+
+
+def test_timing_fails_when_the_fast_clock_only_has_the_default_constraint() -> None:
+    (problem,) = check_timing.find_problems(_report(fast_constraint=49.152))
+    assert "98.304 MHz (clk_fast)" in problem
+
+
+def test_timing_fails_when_a_clock_is_missing_or_too_slow() -> None:
+    report = _report()
+    slow = copy.deepcopy(report)
+    slow["fmax"]["f"]["achieved"] = 90.0
+    assert len(check_timing.find_problems(slow)) == 1
+    del report["fmax"]["s"]
+    assert any("clk_sys" in p for p in check_timing.find_problems(report))
+    assert len(check_timing.find_problems({})) == 2
+
+
+@pytest.mark.parametrize(
+    ("launch", "delay_ns", "ok"),
+    [
+        ("posedge", 10.1, True),
+        ("posedge", 10.3, False),
+        ("negedge", 5.0, True),
+        ("negedge", 5.2, False),
+    ],
+)
+def test_timing_limits_the_path_between_the_two_clocks(
+    launch: str, delay_ns: float, ok: bool
+) -> None:
+    problems = check_timing.find_problems(_report(f_to_s_ns=delay_ns, launch=launch))
+    assert (problems == []) is ok
+
+
+# --- gen_regs -----------------------------------------------------------------------
+
+RDL_TEXT = """// SPDX-License-Identifier: Apache-2.0
+addrmap or25_regs {
+    default regwidth = 32;
+    default sw = rw;
+    default hw = r;
+    reg { field {} enable[0:0] = 0; } ctrl @ 0x0;
+};
+"""
+
+
+@pytest.fixture
+def regs_repo(tmp_path: pathlib.Path) -> pathlib.Path:
+    for exporter in ("peakrdl", "peakrdl_regblock", "peakrdl_cheader"):
+        pytest.importorskip(exporter)
+    (tmp_path / "rdl").mkdir()
+    (tmp_path / gen_regs.RDL).write_text(RDL_TEXT)
+    return tmp_path
+
+
+def test_regs_check_without_rdl(tmp_path: pathlib.Path) -> None:
+    assert gen_regs.main(["--check"], root=tmp_path) == 0
+    assert gen_regs.main([], root=tmp_path) == 1
+    # Generated files must not outlive their source
+    (tmp_path / gen_regs.C_HEADER).parent.mkdir(parents=True)
+    (tmp_path / gen_regs.C_HEADER).write_text("")
+    assert gen_regs.main(["--check"], root=tmp_path) == 1
+
+
+def test_regs_check_finds_missing_stale_and_extra_files(
+    regs_repo: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def check() -> int:
+        return gen_regs.main(["--check"], root=regs_repo)
+
+    # The old gate passed here: git diff does not see untracked files
+    assert check() == 1
+
+    assert gen_regs.main([], root=regs_repo) == 0
+    assert check() == 0
+    monkeypatch.setattr(check_spdx, "REPO_ROOT", regs_repo)
+    assert check_spdx.main() == 0
+
+    header = regs_repo / gen_regs.C_HEADER
+    good = header.read_bytes()
+    header.write_bytes(good.replace(b"\n", b"\r\n"))
+    assert check() == 0
+    header.write_bytes(good + b"// edited by hand\n")
+    assert check() == 1
+    header.write_bytes(good)
+
+    extra = regs_repo / gen_regs.RTL_DIR / "old_regs.sv"
+    extra.write_text("// SPDX-License-Identifier: Apache-2.0\n")
+    assert check() == 1
+    extra.unlink()
+
+    rdl = regs_repo / gen_regs.RDL
+    rdl.write_text(RDL_TEXT.replace("enable[0:0]", "enable[1:0]"))
+    assert check() == 1

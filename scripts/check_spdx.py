@@ -1,5 +1,9 @@
 # SPDX-License-Identifier: MIT
-"""Verify required SPDX license headers across OpenRing25 source directories."""
+"""Verify required SPDX license headers across OpenRing25 source directories.
+
+A file whose format has no comments, such as KiCad files or JSON, may carry its header
+in a sidecar file named <file>.license, as in the REUSE specification.
+"""
 
 from __future__ import annotations
 
@@ -22,7 +26,6 @@ LICENSE_POLICY: dict[str, tuple[str, ...]] = {
 
 SKIP_DIR_NAMES = {
     "build",
-    "generated",
     "obj_dir",
     "sim_build",
     "__pycache__",
@@ -64,10 +67,19 @@ BINARY_EXTENSIONS = {
 
 SPDX_RE = re.compile(r"SPDX-License-Identifier:\s*([A-Za-z0-9.+-]+)")
 HEADER_SCAN_LINES = 10
+SIDECAR_SUFFIX = ".license"
 
 
 def is_binary_bytes(sample: bytes) -> bool:
     return b"\x00" in sample
+
+
+def find_identifier(text: str) -> str | None:
+    for line in text.splitlines()[:HEADER_SCAN_LINES]:
+        match = SPDX_RE.search(line)
+        if match:
+            return match.group(1)
+    return None
 
 
 def check_file(path: pathlib.Path, allowed: tuple[str, ...]) -> str | None:
@@ -84,20 +96,20 @@ def check_file(path: pathlib.Path, allowed: tuple[str, ...]) -> str | None:
     except UnicodeDecodeError:
         return None
 
-    head_lines = text.splitlines()[:HEADER_SCAN_LINES]
-    for line in head_lines:
-        match = SPDX_RE.search(line)
-        if match:
-            found = match.group(1)
-            if found in allowed:
-                return None
-            return (
-                f"invalid SPDX identifier '{found}' "
-                f"(expected one of: {', '.join(allowed)})"
-            )
-
+    found = find_identifier(text)
+    sidecar = path.with_name(path.name + SIDECAR_SUFFIX)
+    if found is None and sidecar.is_file():
+        found = find_identifier(sidecar.read_text(encoding="utf-8", errors="replace"))
+    if found in allowed:
+        return None
+    if found is not None:
+        return (
+            f"invalid SPDX identifier '{found}' "
+            f"(expected one of: {', '.join(allowed)})"
+        )
     return (
         f"missing SPDX-License-Identifier in first {HEADER_SCAN_LINES} lines "
+        f"and no {path.name}{SIDECAR_SUFFIX} file with one "
         f"(expected one of: {', '.join(allowed)})"
     )
 

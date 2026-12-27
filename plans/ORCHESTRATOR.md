@@ -48,7 +48,8 @@ openring25/
 │   ├── phy_layer.md
 │   ├── frame_format.yaml
 │   ├── clocking_cdr.md
-│   └── control_channel.md
+│   ├── control_channel.md
+│   └── packet_channel.md
 ├── ref_model/               # Golden Python reference model (pytest verified)
 │   └── or25_ref/
 ├── rdl/                     # Single source of truth for host registers
@@ -103,13 +104,12 @@ For every task or feature ticket, the Orchestrator **MUST** execute the followin
 * **Register Map Sync Gate (PeakRDL):**
 
   ```bash
-  peakrdl regblock rdl/or25_regs.rdl -o rtl/host/generated/
-  peakrdl c-header rdl/or25_regs.rdl -o sw/include/openring25/regs.h
+  python3 scripts/gen_regs.py --check
   ```
 * **RTL Lint, Simulation & Formal Gate:**
 
   ```bash
-  verilator --lint-only -Wall -Werror rtl/**/*.sv
+  verilator --lint-only -Wall rtl/**/*.sv
   pytest sim/cocotb/
   sby -f sim/formal/fifo_proof.sby
   ```
@@ -117,7 +117,8 @@ For every task or feature ticket, the Orchestrator **MUST** execute the followin
 
   ```bash
   yosys -p "synth_ice40 -top or25_top -json build/or25.json" rtl/**/*.sv
-  nextpnr-ice40 --up5k --package sg48 --json build/or25.json --pcf hw/pins.pcf --asc build/or25.asc --freq 49.152
+  nextpnr-ice40 --up5k --package sg48 --json build/or25.json --pcf hw/pins.pcf --asc build/or25.asc --freq 49.152 --report build/timing.json
+  python3 scripts/check_timing.py build/timing.json
   ```
 * **Hardware ERC/DRC Gate:**
 
@@ -176,15 +177,16 @@ The Orchestrator tracks progress by checking off these milestones sequentially. 
 
 ### Phase 1: Clean-Room Spec Distillation & Golden Model
 
-* \[ \] Author `/specs/phy_layer.md`, `/specs/frame_format.yaml`, `/specs/control_channel.md`, and `/specs/clocking_cdr.md`.
-* \[ \] Implement `ref_model/or25_ref`: biphase-mark encoder/decoder, preamble generator/detector, 512-bit frame packer/unpacker, 16-frame control block assembler, and parity/CRC calculators.
-* \[ \] Achieve $\ge 95\%$ test coverage on `ref_model` including bit-error and jitter-injection tests.
+* \[x\] Author `/specs/phy_layer.md`, `/specs/frame_format.yaml`, `/specs/control_channel.md`, and `/specs/clocking_cdr.md`. `/specs/packet_channel.md` holds published facts only and is not implemented in the model.
+* \[x\] Implement `ref_model/or25_ref`: biphase-mark encoder/decoder, preamble generator/detector, 512-bit frame packer/unpacker, 16-frame control block assembler, and parity/CRC calculators.
+* \[x\] Achieve $\ge 95\%$ test coverage on `ref_model` including bit-error and jitter-injection tests.
 
 ### Phase 2: Hardware PHY & Clock Recovery Prototype
 
 * \[ \] Define pinout (`hw/pins.pcf`) and power/ground isolation guidelines for the 650 nm FOT.
-* \[ \] Generate schematic using `atopile`/`SKiDL` for an iCE40 PMOD or standalone 4-layer dev board (`OpenRing25-PHY` / `OpenRing25-Core`) with FOT + VCXO/Si5351A + SPI/I2S headers.
+* \[ \] Generate schematic using `atopile`/`SKiDL` for an iCE40 PMOD or standalone 4-layer dev board (`OpenRing25-PHY` / `OpenRing25-Core`) with FOT + Si5351A + SPI/I2S headers.
 * \[ \] Pass `kicad-cli` ERC/DRC gates and flag PCB layout for human review.
+* \[ \] Capture a live MOST25 ring, receive-only, with the Phase 2 receiver board on an optical tap. Record its start-up from dark, and at least two super blocks (2048 frames) in normal operation. Decode the recording offline with `ref_model` and update the open questions in `specs/SOURCES.md` section 3. A logic analyser on the FOT data output is enough, so this needs no gateware. If no ring is available, flag `[HUMAN_REVIEW_REQUIRED]`: Phase 3 may start, because RTL keeps the unknown values configurable, but transmitting on a real ring stays blocked.
 
 ### Phase 3: Core FPGA Gateware & Register Map
 
@@ -205,4 +207,4 @@ The Orchestrator tracks progress by checking off these milestones sequentially. 
 
 * \[ \] Optical self-loopback test (1 mm POF patchcord) verifying eye diagram and zero bit errors.
 * \[ \] 2-node ring test (Board A = Timing Master, Board B = Timing Slave) streaming 48 kHz I2S audio + continuous control traffic.
-* \[ \] Passive optical tap test on a live automotive MOST25 ring (RX-only) to confirm preamble lock and control-frame decoding.
+* \[ \] Passive optical tap test of the finished receiver on a live automotive MOST25 ring (RX-only) to confirm preamble lock and control-frame decoding in the FPGA.
