@@ -1,0 +1,241 @@
+// SPDX-License-Identifier: Apache-2.0
+// Host registers of OpenRing25. How the host reaches them and how they behave as a whole:
+// specs/host_interface.md. What the settings mean: the module named in each description.
+//
+// Generate the RTL and the C header with: python3 scripts/gen_regs.py
+// No register or field arrays: the generated RTL would have unpacked arrays, which Yosys and
+// Icarus Verilog do not accept in ports.
+
+addrmap or25_regs {
+    name = "OpenRing25 host registers";
+    default regwidth = 32;
+    default accesswidth = 32;
+    default sw = rw;
+    default hw = r;
+
+    enum node_role_e {
+        off      = 0 { desc = "Transmitter dark, receive only"; };
+        bypass   = 1 { desc = "Repeat the received signal"; };
+        slave    = 2 { desc = "Follow the clock of the ring and forward its frames"; };
+        master   = 3 { desc = "Give the ring its clock and frames"; };
+    };
+
+    enum frame_state_e {
+        unlocked       = 0 { desc = "No frame lock"; };
+        hunt           = 1 { desc = "Looking for preambles"; };
+        tentative_lock = 2 { desc = "Checking a candidate"; };
+        locked         = 3 { desc = "Frame lock"; };
+    };
+
+    // --- Identification ---------------------------------------------------------------------
+    reg {
+        default sw = r;
+        default hw = na;
+        field { desc = "The letters OR25"; } magic[31:0] = 32'h4F523235;
+    } ID @ 0x000;
+
+    reg {
+        default sw = r;
+        default hw = na;
+        field { desc = "Goes up with changes that old host software may ignore"; } minor[15:0] = 16'd0;
+        field { desc = "Goes up with changes that break old host software"; } major[31:16] = 16'd1;
+    } VERSION @ 0x004;
+
+    reg {
+        default hw = na;
+        field { desc = "No function, for testing the bus"; } value[7:0] = 0;
+    } SCRATCH @ 0x008;
+
+    // --- Control and status -----------------------------------------------------------------
+    reg {
+        field { desc = "0 holds the ring side in reset and allows changes to the line format"; } run[0:0] = 0;
+        field { desc = "Role of the node"; encode = node_role_e; } role[5:4] = 0;
+    } CORE_CTRL @ 0x010;
+
+    reg {
+        default sw = r;
+        default hw = w;
+        field { desc = "The PLL is locked to clk_ref"; } pll_locked[0:0];
+        field { desc = "The receiver reports light"; } light[1:1];
+        field { desc = "The gateware was built with ALLOW_TX = 1"; } tx_allowed[2:2];
+        field { desc = "State of or25_frame_lock"; encode = frame_state_e; } frame_state[5:4];
+        field { desc = "Frame lock"; } frame_locked[6:6];
+        field { desc = "or25_ring_monitor: frame lock has lasted long enough"; } lock_stable[7:7];
+        field { desc = "or25_ring_monitor: the ring is closed"; } ring_closed[8:8];
+        field { desc = "or25_block_sync: control blocks are being received"; } block_locked[9:9];
+        field { desc = "bd is known"; } bd_valid[10:10];
+        field { desc = "Boundary descriptor of the last good frame"; } bd[15:12];
+    } CORE_STATUS @ 0x014;
+
+    // Events in bits 0 to 15, conditions in bits 16 to 31
+    reg {
+        field event_f { sw = rw; onwrite = woclr; hwset; hw = r; };
+        field condition_f { sw = r; hw = w; };
+        event_f lock_gained[0:0] = 0;
+        lock_gained->desc = "Frame lock gained";
+        event_f lock_lost[1:1] = 0;
+        lock_lost->desc = "Frame lock lost";
+        event_f ring_changed[2:2] = 0;
+        ring_changed->desc = "CORE_STATUS.ring_closed changed";
+        event_f pll_lost[3:3] = 0;
+        pll_lost->desc = "The PLL lost its lock";
+        event_f capture_dropped[4:4] = 0;
+        capture_dropped->desc = "A capture record did not fit";
+        event_f control_dropped[5:5] = 0;
+        control_dropped->desc = "A control record did not fit";
+        condition_f capture_ready[16:16];
+        capture_ready->desc = "CAPTURE_LEVEL is at least CAPTURE_CTRL.threshold";
+        condition_f control_ready[17:17];
+        control_ready->desc = "CONTROL_LEVEL is not 0";
+    } IRQ_STATUS @ 0x018;
+
+    reg {
+        field { desc = "Bits of IRQ_STATUS 0 to 5 that pull hspi_irq_n low"; } events[5:0] = 0;
+        field { desc = "Bits of IRQ_STATUS 16 and 17 that pull hspi_irq_n low"; } conditions[17:16] = 0;
+    } IRQ_ENABLE @ 0x01C;
+
+    // --- Records for the host, or25_capture and or25_block_recorder -------------------------
+    reg {
+        field { desc = "Record the streaming quadlets"; } streaming[0:0] = 0;
+        field { desc = "Record the packet quadlets"; } packet[1:1] = 0;
+        field { desc = "Record the control bytes"; } control[2:2] = 0;
+        field { desc = "Words for IRQ_STATUS.capture_ready"; } threshold[30:16] = 15'd4096;
+    } CAPTURE_CTRL @ 0x020;
+
+    reg {
+        default sw = r;
+        default hw = w;
+        field { desc = "Words that can be read from CAPTURE_DATA"; } words[14:0];
+    } CAPTURE_LEVEL @ 0x024;
+
+    reg {
+        default sw = r;
+        default hw = w;
+        field { desc = "Next word, taken when it is read"; } word[31:0];
+    } CAPTURE_DATA @ 0x028;
+
+    reg {
+        field { desc = "Record the control blocks"; } enable[0:0] = 0;
+    } CONTROL_CTRL @ 0x030;
+
+    reg {
+        default sw = r;
+        default hw = w;
+        field { desc = "Words that can be read from CONTROL_DATA"; } words[9:0];
+    } CONTROL_LEVEL @ 0x034;
+
+    reg {
+        default sw = r;
+        default hw = w;
+        field { desc = "Next word, taken when it is read"; } word[31:0];
+    } CONTROL_DATA @ 0x038;
+
+    // --- Audio, or25_i2s, or25_slot_rx and or25_slot_tx --------------------------------------
+    reg {
+        field { desc = "0: I2S, 2 slots. 1: TDM, 8 slots. Only while run = 0."; } tdm[0:0] = 0;
+        field { desc = "Master clock 512 fs instead of 256 fs. Only while run = 0."; } mclk_512[1:1] = 0;
+        field { desc = "Samples from the ring come with the least significant byte first"; } rx_lsb_first[8:8] = 0;
+        field { desc = "Samples to the ring go with the least significant byte first"; } tx_lsb_first[9:9] = 0;
+        field { desc = "Put samples into the frames that are sent"; } tx_enable[16:16] = 0;
+    } AUDIO_CTRL @ 0x040;
+
+    // One byte per slot: sample size in bytes minus 1 in bits 7 to 6, first frame byte in bits
+    // 5 to 0. A first byte of 0 turns the slot off.
+    regfile slot_map_f {
+        reg {
+            field { desc = "Slot 0"; } slot0[7:0] = 0;
+            field { desc = "Slot 1"; } slot1[15:8] = 0;
+            field { desc = "Slot 2"; } slot2[23:16] = 0;
+            field { desc = "Slot 3"; } slot3[31:24] = 0;
+        } LOW @ 0x0;
+        reg {
+            field { desc = "Slot 4"; } slot4[7:0] = 0;
+            field { desc = "Slot 5"; } slot5[15:8] = 0;
+            field { desc = "Slot 6"; } slot6[23:16] = 0;
+            field { desc = "Slot 7"; } slot7[31:24] = 0;
+        } HIGH @ 0x4;
+    };
+    slot_map_f RX_MAP @ 0x048;
+    slot_map_f TX_MAP @ 0x050;
+
+    // --- Line format and limits --------------------------------------------------------------
+    reg {
+        field { desc = "UIs of the block preamble after a 0, first one in the top bit"; } block[7:0] = 8'hE8;
+        field { desc = "The same for the frame preamble"; } frame[15:8] = 8'hE2;
+        field { desc = "The same for the alternative preamble. ASSUMED."; } alt[23:16] = 8'hE4;
+    } LINE_PREAMBLE @ 0x060;
+
+    reg {
+        field { desc = "Fields have their most significant bit first. ASSUMED."; } msb_first[0:0] = 1;
+        field { desc = "Parity covers the boundary descriptor. ASSUMED."; } parity_bd[1:1] = 1;
+    } LINE_FORMAT @ 0x064;
+
+    reg {
+        field { desc = "or25_cdr cfg_n_cdr: 4, 8 or 16"; } n_cdr[4:0] = 5'd8;
+        field { desc = "or25_cdr cfg_n_viol: 8 to 31"; } n_viol[12:8] = 5'd16;
+    } CDR_LIMITS @ 0x068;
+
+    reg {
+        field { desc = "or25_frame_lock cfg_k_lock: 1 to 15"; } k_lock[3:0] = 4'd3;
+        field { desc = "or25_frame_lock cfg_k_loss: 1 to 15"; } k_loss[7:4] = 4'd3;
+        field { desc = "or25_block_sync cfg_k_miss: 1 to 15"; } k_miss[11:8] = 4'd3;
+        field { desc = "or25_frame_lock cfg_los_timeout: 2 to 255"; } los_timeout[23:16] = 8'd64;
+    } LOCK_LIMITS @ 0x06C;
+
+    reg {
+        field { desc = "or25_ring_monitor cfg_n_stable: 1 to 16383 frames"; } n_stable[13:0] = 14'd4096;
+    } STABLE_LIMIT @ 0x070;
+
+    reg {
+        field { desc = "Polynomial without its top bit. ASSUMED."; } poly[15:0] = 16'h1021;
+        field { desc = "Start value. ASSUMED."; } init[31:16] = 16'hFFFF;
+    } CRC_POLY @ 0x074;
+
+    reg {
+        field { desc = "Inverted bits of the result. ASSUMED."; } xorout[15:0] = 16'h0000;
+        field { desc = "Bytes enter with their least significant bit first. ASSUMED."; } refin[16:16] = 0;
+        field { desc = "The result is reflected. ASSUMED."; } refout[17:17] = 0;
+        field { desc = "First covered byte of the block, 0 to 25. ASSUMED."; } first[22:18] = 5'd0;
+        field { desc = "Last covered byte of the block, 0 to 25. ASSUMED."; } last[27:23] = 5'd25;
+    } CRC_FORMAT @ 0x078;
+
+    // --- Counters. They wrap around and keep their value while run = 0. ----------------------
+    reg two_counters_f {
+        default sw = r;
+        default counter;
+        field {} low[15:0] = 0;
+        field {} high[31:16] = 0;
+    };
+    two_counters_f LOCK_COUNT @ 0x0C0;
+    LOCK_COUNT.low->desc = "Losses of frame lock";
+    LOCK_COUNT.high->desc = "Losses of block lock";
+    two_counters_f FRAME_ERRORS @ 0x0C4;
+    FRAME_ERRORS.low->desc = "Frames with a line code error";
+    FRAME_ERRORS.high->desc = "Frames with a parity error and no line code error";
+    two_counters_f BLOCK_COUNT @ 0x0C8;
+    BLOCK_COUNT.low->desc = "Control blocks received";
+    BLOCK_COUNT.high->desc = "Control blocks with a wrong CRC";
+
+    // --- Settings that can be written only while run = 0 -------------------------------------
+    AUDIO_CTRL.tdm->swwel = CORE_CTRL.run;
+    AUDIO_CTRL.mclk_512->swwel = CORE_CTRL.run;
+    LINE_PREAMBLE.block->swwel = CORE_CTRL.run;
+    LINE_PREAMBLE.frame->swwel = CORE_CTRL.run;
+    LINE_PREAMBLE.alt->swwel = CORE_CTRL.run;
+    LINE_FORMAT.msb_first->swwel = CORE_CTRL.run;
+    LINE_FORMAT.parity_bd->swwel = CORE_CTRL.run;
+    CDR_LIMITS.n_cdr->swwel = CORE_CTRL.run;
+    CDR_LIMITS.n_viol->swwel = CORE_CTRL.run;
+    LOCK_LIMITS.k_lock->swwel = CORE_CTRL.run;
+    LOCK_LIMITS.k_loss->swwel = CORE_CTRL.run;
+    LOCK_LIMITS.k_miss->swwel = CORE_CTRL.run;
+    LOCK_LIMITS.los_timeout->swwel = CORE_CTRL.run;
+    STABLE_LIMIT.n_stable->swwel = CORE_CTRL.run;
+    CRC_POLY.poly->swwel = CORE_CTRL.run;
+    CRC_POLY.init->swwel = CORE_CTRL.run;
+    CRC_FORMAT.xorout->swwel = CORE_CTRL.run;
+    CRC_FORMAT.refin->swwel = CORE_CTRL.run;
+    CRC_FORMAT.refout->swwel = CORE_CTRL.run;
+    CRC_FORMAT.first->swwel = CORE_CTRL.run;
+    CRC_FORMAT.last->swwel = CORE_CTRL.run;
+};

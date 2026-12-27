@@ -16,7 +16,7 @@ import sys
 from rtl_sources import REPO_ROOT, rtl_sources
 
 PRIMITIVES = "sim/models/ice40"  # stand-ins for the iCE40 cells, found by module name
-WAIVERS = "sim/models/lint.vlt"  # for the stand-ins only
+WAIVERS = "sim/models/lint.vlt"  # for the stand-ins and for generated files only
 
 
 def main(root: pathlib.Path = REPO_ROOT) -> int:

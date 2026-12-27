@@ -29,7 +29,13 @@ def _peakrdl(*args: str) -> None:
 
 
 def _with_license(path: pathlib.Path, identifier: str) -> str:
-    return f"// SPDX-License-Identifier: {identifier}\n{path.read_text(encoding='utf-8')}"
+    lines = (line.rstrip() for line in path.read_text(encoding="utf-8").splitlines())
+    return "\n".join((f"// SPDX-License-Identifier: {identifier}", *lines)) + "\n"
+
+
+def _with_packed_structs(text: str) -> str:
+    """Yosys and Icarus Verilog accept only packed structs, and every member here is packed."""
+    return text.replace("struct {", "struct packed {")
 
 
 def generate(rdl: pathlib.Path) -> dict[pathlib.Path, str]:
@@ -37,10 +43,12 @@ def generate(rdl: pathlib.Path) -> dict[pathlib.Path, str]:
     with tempfile.TemporaryDirectory() as tmp:
         rtl_out = pathlib.Path(tmp) / "rtl"
         header_out = pathlib.Path(tmp) / C_HEADER.name
-        _peakrdl("regblock", str(rdl), "-o", str(rtl_out))
-        _peakrdl("c-header", str(rdl), "-o", str(header_out))
+        # "hier" names everything by its place in the map. The default adds hash values.
+        style = ("--type-style", "hier")
+        _peakrdl("regblock", str(rdl), "--cpuif", "passthrough", *style, "-o", str(rtl_out))
+        _peakrdl("c-header", str(rdl), *style, "-o", str(header_out))
         files = {
-            RTL_DIR / path.name: _with_license(path, "Apache-2.0")
+            RTL_DIR / path.name: _with_packed_structs(_with_license(path, "Apache-2.0"))
             for path in sorted(rtl_out.iterdir())
         }
         files[C_HEADER] = _with_license(header_out, "MIT")

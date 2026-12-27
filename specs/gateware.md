@@ -2,7 +2,7 @@
 # OpenRing25 Gateware Module Contracts
 
 **Document ID:** `OR25-SPEC-GW-001`  
-**Revision:** `1.3.1`  
+**Revision:** `1.4.0`  
 
 This document defines the ports and the timing of each gateware module, so that tests and RTL can be written independently. What a module computes is defined by the other documents in `/specs` and by the reference model in `ref_model/or25_ref`. If this document and the model disagree, neither is right by default: stop and ask.
 
@@ -457,3 +457,82 @@ Small FIFO between two clocks.
 - The clocks have no fixed relation. Pointers cross as Gray code through two registers.
 - Both resets are applied together: each side's reset is held until the other side has seen it. While a side is in reset, its `wr_ready` or `rd_valid` is 0.
 - `sim/formal/fifo_proof.sby` proves for `or25_async_fifo` and `or25_record_fifo` that no word is lost, repeated or changed, and that records stay whole.
+
+## 6. Host Port, `rtl/host`
+
+Function and protocol: `host_interface.md`. The registers are generated from `rdl/or25_regs.rdl` into `rtl/host/generated`; never edit those files.
+
+`clk` is `clk_host` in this section, except in modules that name both clocks. `clk_host` can be anywhere from 19.2 to 28.8 MHz and must meet timing at 28.8 MHz.
+
+### 6.1 `or25_spi_slave`
+
+SPI port to a simple register bus. Its shift registers run on `spi_sck`, everything else on `clk`.
+
+**Source:** `ORIGINAL`
+
+| Port | Direction | Width | Meaning |
+| :--- | :---: | :---: | :--- |
+| `clk`, `rst` | in | 1 | |
+| `spi_cs_n`, `spi_sck`, `spi_mosi` | in | 1 each | From the pins |
+| `spi_miso`, `spi_miso_oe` | out | 1 each | To the pin's cell. `spi_miso_oe = 1` drives the pin and depends only on `spi_cs_n`. |
+| `bus_rd` | out | 1 | Set for one cycle to ask for the word of register `bus_addr` |
+| `bus_wr` | out | 1 | Set for one cycle to write `bus_wdata` to register `bus_addr` |
+| `bus_addr` | out | 8 | Register number. Valid with `bus_rd`, `bus_wr` and `bus_taken`. |
+| `bus_wdata` | out | 32 | Valid with `bus_wr` |
+| `bus_rdata` | in | 32 | If `bus_rd` is visible after edge $k$, sampled by edge $k + 2$ |
+| `bus_taken` | out | 1 | Set for one cycle when the host has clocked the first bit of a word. `bus_addr` is its register. |
+
+- At most one of `bus_rd`, `bus_wr` and `bus_taken` is set in a cycle.
+- For each word: `bus_rd` comes first, and `bus_taken` when the host reads it. After a `bus_taken`, the `bus_rd` for the next word comes at least 4 cycles later, so that a FIFO can move on.
+- `bus_wr` comes at most 6 cycles after the last bit of the word.
+- A transfer that is aborted at any bit leaves no trace: the next transfer works, provided `host_interface.md` section 2 is met. Words that were complete before the abort have been written or taken.
+- `rst` may be released at any time, also during a transfer. That transfer is ignored.
+- No `spi_sck` edge is needed between transfers.
+
+### 6.2 Clock Crossings
+
+**Source:** `ORIGINAL`
+
+| Module | Ports and parameters | Function |
+| :--- | :--- | :--- |
+| `or25_sync_bits` | `WIDTH`; in `clk`, `d`; out `q` | Two registers for each bit. The bits are independent of each other. No reset; starts as 0. |
+| `or25_sync_pulse` | in `src_clk`, `src_rst`, `src_pulse`, `dst_clk`, `dst_rst`; out `dst_pulse` | One pulse of 1 cycle for each `src_pulse`, if these are at least 4 cycles of the slower clock apart. A reset on either side gives no pulse. |
+| `or25_sync_snapshot` | `WIDTH`; in `src_clk`, `src_rst`, `src_data`, `dst_clk`, `dst_rst`; out `dst_data` | `dst_data` always equals a value that `src_data` had in a single `src_clk` cycle, at most 1 µs before, in the order they had. It is 0 while `dst_rst` is set and until the first value has arrived. It goes on after a reset of one side alone, without a mixed value. |
+
+### 6.3 `or25_record_port`
+
+Brings the records of section 5.6 to the host. Contains one `or25_record_fifo` and one `or25_async_fifo`.
+
+**Source:** `ORIGINAL`
+
+| Port or parameter | Direction | Width | Meaning |
+| :--- | :---: | :---: | :--- |
+| `ADDR_BITS`, `USE_SPRAM` | parameter | | As in `or25_record_fifo` |
+| `src_clk`, `src_rst` | in | 1 | `clk_sys` side |
+| `rec_valid`, `rec_data`, `rec_commit`, `rec_header`, `rec_abort` | in | 1, 32, 1, 32, 1 | As in section 5.6 |
+| `clk`, `rst` | in | 1 | `clk_host` side |
+| `word` | out | 32 | The next word, or 0 if there is none |
+| `taken` | in | 1 | Go on to the next word. Ignored if there is none. |
+| `level` | out | `ADDR_BITS + 1` | Words that the host can read |
+| `dropped` | out | 1 | Pulse for each record that did not fit |
+
+- `level` is never larger than the number of words the host can take without waiting, provided that it takes no more than one word per 1 µs and starts at least 1 µs after `level` was read. It reaches the true number within 2 µs.
+- After `taken`, `word` is the next word 3 cycles later at the latest, if `level` said there was one.
+- Both resets are applied together, as in section 5.7. They empty the port.
+
+### 6.4 `or25_host_regs`
+
+The generated register block with flat ports, the interrupt, and the write lock.
+
+**Source:** `ORIGINAL`
+
+| Ports | Meaning |
+| :--- | :--- |
+| `clk`, `rst`, `bus_*` | From `or25_spi_slave`. `bus_rdata` has the timing of section 6.1. |
+| One output for each field that the hardware reads | Named after register and field in lower case, for example `core_ctrl_run` or `line_preamble_block`. The two slot maps are vectors `rx_map` and `tx_map` of 64 bits in the order of `run_map` in section 5.2. |
+| One input for each field that the hardware writes | Named the same way, for example `core_status_light` |
+| One input `ev_*` for each event bit of `IRQ_STATUS`, and `cnt_*` for each counter | A pulse of 1 cycle sets the bit or counts up by 1 |
+| `capture_taken`, `control_taken` | Pulse for `bus_taken` with the number of `CAPTURE_DATA` or `CONTROL_DATA` |
+| `irq_n` | Registered, for the pin `hspi_irq_n` |
+
+- `IRQ_STATUS.capture_ready` and `control_ready` are made here from the levels. `capture_ready` is 0 while the level is 0.
