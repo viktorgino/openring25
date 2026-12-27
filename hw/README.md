@@ -157,8 +157,10 @@ kicad-cli pcb drc --schematic-parity --severity-all --exit-code-violations hw/ki
 `layout.py` places and routes the board again, in about a minute. It needs KiCad 9's own Python and KiCad's footprint folder. It replaces the board file, and the design rules and net classes in `openring25.kicad_pro`. So do not run it once somebody has changed the board or its rules in KiCad. From then on, `Update PCB from Schematic` in KiCad carries over changes to the circuit.
 
 ```bash
-"C:/Program Files/KiCad/9.0/bin/python.exe" hw/kicad/gen/layout.py "C:/Program Files/KiCad/9.0/share/kicad/footprints"
+"C:/Program Files/KiCad/9.0/bin/python.exe" hw/kicad/gen/layout.py FOOTPRINT_DIR
 ```
+
+The board holds the footprints of the KiCad 9.0.9 library, the version that CI uses. KiCad changes its library between releases. With another version, DRC reports `lib_footprint_mismatch` for most parts and nothing else. Then use KiCad 9.0.9, or a copy of its [footprint library](https://gitlab.com/kicad/libraries/kicad-footprints/-/tree/9.0.9): give that folder to `layout.py` and `board.py`, and set `KICAD9_FOOTPRINT_DIR` to it for `kicad-cli`.
 
 ERC cannot see swapped signals or wrong values. The netlist check only proves that the drawing equals `board.py`. The tests in [scripts/tests/test_hw.py](../scripts/tests/test_hw.py) hold a second list of the connections, so a change to `board.py` needs a change there too. A person still has to compare both with the data sheets.
 
