@@ -14,7 +14,7 @@ Every agent spawned by the orchestrator **MUST** obey these hard constraints. An
 Agents may **only** ingest, reference, or cite:
 
 * Publicly released MOST Cooperation specifications (e.g., *MOST Specification Rev. 2.4 / 2.5 / 3.0 E2*) and *The MOST Book*.
-* Publicly available datasheets for off-the-shelf components (e.g., Lattice iCE40UP5K/HX4K, Melexis MLX75608 or standard 650 nm POF FOTs, Si5351A, standard VCXOs).
+* Publicly available datasheets for off-the-shelf components (e.g., Lattice iCE40UP5K/HX4K, TE 2-2141577-1 or other standard 650 nm POF FOTs, Si5351A, standard VCXOs).
 * Open-source libraries, toolchains, and standards (I2S, SPI, SystemRDL, Yosys, Verilator, Cocotb, KiCad).
 
 ### 1.2 The "Red List" (Strictly Prohibited)
@@ -54,9 +54,9 @@ openring25/
 │   └── or25_ref/
 ├── rdl/                     # Single source of truth for host registers
 │   └── or25_regs.rdl
-├── hw/                      # Hardware schematics (atopile/SKiDL) & KiCad PCB
-│   ├── atopile/
-│   └── kicad/
+├── hw/                      # FPGA pinout, schematic generator & KiCad PCB
+│   ├── pins.pcf
+│   └── kicad/               # Generated KiCad files, generator in gen/
 ├── rtl/                     # Synthesizable SystemVerilog / Verilog
 │   ├── phy/                 # Biphase TX/RX, oversampling CDR, PFD
 │   ├── framing/             # Preamble sync, 512-bit frame parser, ring bypass
@@ -77,7 +77,7 @@ The Orchestrator decomposes work into isolated sub-agent tasks. **No sub-agent m
 | :--- | :--- | :--- | :--- |
 | **0. Orchestrator** | All | `ORCHESTRATOR.md`, `.github/`, Git branches | Task scheduling, context hygiene, gate enforcement, PR merging. |
 | **1. Spec-Distiller** | Public spec PDFs, `/specs` | `/specs`, `/ref_model` | Translate public MOST25 specs into unambiguous Markdown/YAML and a bit-accurate Python Golden Model. Never writes RTL or C++. |
-| **2. Hardware / EDA** | `/specs`, Datasheets, `/hw` | `/hw` | Generate schematics via `atopile` or `SKiDL`, BOMs, power budgets, and KiCad netlists. |
+| **2. Hardware / EDA** | `/specs`, Datasheets, `/hw` | `/hw` | Generate schematics with `hw/kicad/gen/board.py`, BOMs, power budgets, and KiCad netlists. |
 | **3. RTL Engineer** | `/specs`, `/rdl`, `/rtl` | `/rtl`, `/rdl` | Write synthesizable Verilog/SV targeting Lattice iCE40 (`yosys` + `nextpnr-ice40`). |
 | **4. Verification** | `/specs`, `/ref_model`, `/rtl`, `/sim` | `/sim` | Write Cocotb testbenches comparing RTL against `ref_model`, fault/jitter injection, and SymbiYosys formal proofs. |
 | **5. Driver / Stack** | `/specs`, `/rdl`, `/sw` | `/sw` | Write modern C++20 driver (`libopenring25`), PeakRDL headers, embedded/Linux transport shims, and Verilator-backed HIL tests. |
@@ -123,8 +123,11 @@ For every task or feature ticket, the Orchestrator **MUST** execute the followin
 * **Hardware ERC/DRC Gate:**
 
   ```bash
-  kicad-cli sch erc --severity-error --exit-code-violations hw/kicad/openring25.kicad_sch
-  kicad-cli pcb drc --severity-error --exit-code-violations hw/kicad/openring25.kicad_pcb
+  python3 hw/kicad/gen/board.py --check --footprints /usr/share/kicad/footprints
+  kicad-cli sch erc --severity-all --exit-code-violations hw/kicad/openring25.kicad_sch
+  kicad-cli sch export netlist -o build/openring25.net hw/kicad/openring25.kicad_sch
+  python3 hw/kicad/gen/board.py --netlist build/openring25.net
+  kicad-cli pcb drc --schematic-parity --severity-all --exit-code-violations hw/kicad/openring25.kicad_pcb  # once routed
   ```
 * **C++ Driver & Virtual-Hardware Gate:**
 
@@ -149,7 +152,7 @@ For every task or feature ticket, the Orchestrator **MUST** execute the followin
 All agents must adhere to these fixed engineering parameters unless formally amended in `/specs`:
 
 * **Target FPGA:** Lattice `iCE40UP5K-SG48` (primary, 128 KB SPRAM for buffers) or `iCE40HX4K-TQ144` (if higher fabric Fmax is required for oversampling).
-* **Optical PHY:** 650 nm red RCLED + PIN photodiode FOT for 1 mm PMMA POF (e.g., Melexis MLX75608 or equivalent LVTTL/LVDS FOT).
+* **Optical PHY:** 650 nm red RCLED + PIN photodiode FOT for 1 mm PMMA POF (TE 2-2141577-1 on the Phase 2 board).
 * **Line Rate & Coding:** Biphase-mark coding at $512 \times f_s$:
   * $f_s = 44.1\text{ kHz} \implies 22.5792\text{ Mbps}$ (max transition rate $45.1584\text{ MHz}$)
   * $f_s = 48.0\text{ kHz} \implies 24.5760\text{ Mbps}$ (max transition rate $49.1520\text{ MHz}$)
@@ -183,9 +186,9 @@ The Orchestrator tracks progress by checking off these milestones sequentially. 
 
 ### Phase 2: Hardware PHY & Clock Recovery Prototype
 
-* \[ \] Define pinout (`hw/pins.pcf`) and power/ground isolation guidelines for the 650 nm FOT.
-* \[ \] Generate schematic using `atopile`/`SKiDL` for an iCE40 PMOD or standalone 4-layer dev board (`OpenRing25-PHY` / `OpenRing25-Core`) with FOT + Si5351A + SPI/I2S headers.
-* \[ \] Pass `kicad-cli` ERC/DRC gates and flag PCB layout for human review.
+* \[x\] Define pinout (`hw/pins.pcf`) and power/ground isolation guidelines for the 650 nm FOT (`hw/README.md`).
+* \[x\] Generate the schematic of a PMOD add-on for the iCESugar board with FOT + Si5351A. SPI and I2S use the iCESugar's own connectors. The schematic comes from a small Python generator, because `atopile` writes no schematics and `SKiDL` gives a different file on every run.
+* \[ \] Pass `kicad-cli` ERC/DRC gates and flag PCB layout for human review. ERC passes, and the transceiver footprint follows TE customer drawing C-2141577. The board is not laid out yet, and the layout needs `[HUMAN_REVIEW_REQUIRED]`. Commit `openring25.kicad_pcb` only when it is routed, because DRC counts unrouted connections as errors.
 * \[ \] Capture a live MOST25 ring, receive-only, with the Phase 2 receiver board on an optical tap. Record its start-up from dark, and at least two super blocks (2048 frames) in normal operation. Decode the recording offline with `ref_model` and update the open questions in `specs/SOURCES.md` section 3. A logic analyser on the FOT data output is enough, so this needs no gateware. If no ring is available, flag `[HUMAN_REVIEW_REQUIRED]`: Phase 3 may start, because RTL keeps the unknown values configurable, but transmitting on a real ring stays blocked.
 
 ### Phase 3: Core FPGA Gateware & Register Map

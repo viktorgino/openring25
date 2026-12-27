@@ -2,7 +2,7 @@
 # OpenRing25 Clocking, Digital CDR, and Timing Recovery Specification (`or25_cdr`)
 
 **Document ID:** `OR25-SPEC-CDR-001`  
-**Revision:** `1.6.0`  
+**Revision:** `1.7.0`  
 **Status:** Baseline Clean-Room Specification  
 
 ## 1. Scope and Compatibility
@@ -25,6 +25,13 @@ Lattice `iCE40UP5K-SG48` fabric logic closes timing reliably at $\ge 49.152\ \te
 2. **PLL High-Speed DDR IO Clock (`clk_fast` = $2048 \cdot f_s$):** $98.3040\ \text{MHz}$ ($48.0\ \text{kHz}$) or $90.3168\ \text{MHz}$ ($44.1\ \text{kHz}$). Drives **only** the `FOT_RX` `SB_IO` DDR `INPUT_CLK` (and optional `FOT_TX` DDR `OUTPUT_CLK`) plus a 4-FF 1:2 IO gearbox register adjacent to the IO tile.
 3. **DDR Pin Sampling ($4096 \cdot f_s$ effective sample rate):** `SB_IO` configured in DDR registered input mode (`PIN_TYPE = 6'b000000`) captures `D_IN_0` on the rising edge and `D_IN_1` on the falling edge of `clk_fast`, yielding $2 \times 98.3040\ \text{MHz} = 196.6080\ \text{MSa/s}$ ($0.25\ \text{UI} = 5.086\ \text{ns}$ resolution).
 4. **Main Fabric Clock (`clk_sys` = $1024 \cdot f_s = \text{clk\_fast} / 2$):** $49.1520\ \text{MHz}$ ($48.0\ \text{kHz}$) or $45.1584\ \text{MHz}$ ($44.1\ \text{kHz}$), phase-aligned to `clk_fast` via `SB_PLL40_2F_CORE`/`PAD` (`PLLOUT_SELECT_PORTA = "GENCLK"`, `PLLOUT_SELECT_PORTB = "GENCLK_HALF"`) or `SB_PLL40_CORE` + synchronous $\div 2$ FF routed onto a dedicated `SB_GB` global clock buffer. Every `clk_sys` cycle delivers a chronologically ordered 4-sample vector `rx_q[3:0] = {s0, s1, s2, s3}` to the fabric CDR.
+
+**On the Phase 2 board** (`ORIGINAL`, pinout in `hw/pins.pcf`):
+
+- `clk_ref` enters on pin 36, which is not the PLL's own input pin. The gateware must use `SB_PLL40_2F_CORE`; `SB_PLL40_2F_PAD` does not fit this pinout.
+- `clk_ref` is missing until the `Si5351A` has been set up. The I2C start-up logic must run from the internal oscillator `SB_HFOSC`.
+- Fix the gearbox register that takes the falling-edge sample (`D_IN_1`) next to its pin with a `BEL` attribute. In test runs with `nextpnr-ice40`, 8 of 20 seeds missed timing without it and none of 20 did with it.
+- Register `fot_tx` in its I/O cell on `clk_fast`, not on `clk_sys`. By the PLL's data sheet limit (0.05 UI peak-to-peak, `ICE40UP` Table 4.22), its jitter is about 68 ps RMS on `clk_fast` and about 137 ps on `clk_sys`. SP1 allows 92 ps at 48 kHz.
 
 ```mermaid
 flowchart LR
@@ -219,7 +226,7 @@ flowchart LR
     PFD["Digital PFD &\nCDR Slip Integrator\ne_phi[n] (at fs)"]
     PI["Discrete PI Loop Filter\nKp, Ki (fc <= 150 Hz)"]
     ACTA["Option A: 16-bit Sigma-Delta DAC\n+ 2-Pole RC LPF -> Analog VCXO"]
-    ACTB["Option B: 400 kHz I2C Master\n-> Si5351A Fractional MultiSynth"]
+    ACTB["Option B: 400 kHz I2C Master\n-> Si5351A fractional feedback divider"]
     PLL2["iCE40 SB_PLL40\n-> clk_sys (1024*fs)"]
 
     RX --> PFD
@@ -247,7 +254,7 @@ flowchart LR
 
 ### 5.2 Supported Clock Actuator Front-Ends
 
-**Decision:** Option B (`Si5351A`) is the main clock option for a TimingSlave. A ring may run up to $\pm 1000$ ppm away from its nominal frame rate (`SOURCED` `OPHY25` p. 10), and Option A, with a pull range of $\pm 150$ ppm, cannot follow every such ring. Option A remains possible for rings known to stay within its range.
+**Decision:** Option B (`Si5351A`) is the main clock option for a TimingSlave. A ring may run up to $\pm 1000$ ppm away from its nominal frame rate (`SOURCED` `OPHY25` p. 10), and Option A, with the pull range of $\pm 150$ ppm of an ordinary VCXO, cannot follow every such ring. VCXOs with a pull range of $\pm 1600$ ppm exist but are hard to buy. Option A remains possible for rings known to stay within its range.
 
 **To check before the hardware design is final:** Option A was planned for its lower jitter. Measure the jitter of the `Si5351A` clock against the transmitter input limits (SP1, `phy_layer.md` section 2.3) and for the audio clocks.
 
@@ -257,9 +264,22 @@ flowchart LR
 | :--- | :--- | :--- |
 | **External Hardware** | $24.576\ \text{MHz}$ (or $22.5792\ \text{MHz}$) $3.3\ \text{V}$ CMOS VCXO ($\ge \pm 150\ \text{ppm}$ pull range) + 2-pole passive RC LPF ($f_{\text{RC}} \approx 1.5\ \text{kHz}$) | `Si5351A-B-GT` + fixed $25\ \text{MHz}$ or $27\ \text{MHz}$ crystal |
 | **FPGA Interface** | 1 GPIO pin driven by 16-bit 1st/2nd-order error-feedback $\Sigma\Delta$ modulator clocked at `clk_sys` ($49.152\ \text{MHz}$) | 2 GPIO pins (`I2C_SCL`, `I2C_SDA` at $400\ \text{kHz}$ Fast-Mode) |
-| **Tuning Resolution** | $300\ \text{ppm} / 2^{16} \approx 0.0046\ \text{ppm/LSB}$ | Fractional MultiSynth $a + b/c$ ($c = 2^{20}-1$): $< 0.001\ \text{ppm/LSB}$ |
-| **Update Rate & Loop $f_c$** | Updated every frame ($48\ \text{kHz}$); $f_c \approx 50\text{--}150\ \text{Hz}$ | Decimated to $250\ \text{Hz}$ glitchless `MSNA`/`MS0` writes; $f_c \approx 10\text{--}25\ \text{Hz}$ |
+| **Tuning Resolution** | $300\ \text{ppm} / 2^{16} \approx 0.0046\ \text{ppm/LSB}$ | Fractional feedback divider $a + b/c$ ($c \le 2^{20}-1$): about $0.03\ \text{ppm/LSB}$ |
+| **Update Rate & Loop $f_c$** | Updated every frame ($48\ \text{kHz}$); $f_c \approx 50\text{--}150\ \text{Hz}$ | Decimated to $250\ \text{Hz}$ writes of the feedback divider (`MSNA`). Whether they cause phase jumps must be measured on the board; $f_c \approx 10\text{--}25\ \text{Hz}$ |
 | **Dual $44.1 / 48\ \text{kHz}$ Support** | Requires switchable dual VCXO or $48\ \text{kHz}$ / $44.1\ \text{kHz}$ BOM variant | Software-selectable between $44.1\ \text{kHz}$ and $48.0\ \text{kHz}$ with one crystal |
+
+**Frequency plan of the `Si5351A`** with a 25 MHz crystal. Both rates are exact, and only the feedback divider differs, so tracking changes that divider alone. The chip starts with a crystal load of 10 pF, and the board's crystal needs 8 pF (`AN619` register 183; `AN551` Table 1).
+
+**Source:** `ORIGINAL` choice, `DERIVED` frequencies. The VCO range of 600 to 900 MHz and the divider rules are `SOURCED` `AN619` p. 2 and 3.
+
+| Parameter | $44.1\ \text{kHz}$ | $48.0\ \text{kHz}$ |
+| :--- | :---: | :---: |
+| Feedback divider $a + b/c$, with $c = 1\,000\,000$ | $32 + 514048/c$ | $35 + 389440/c$ |
+| VCO | $812.8512\ \text{MHz}$ | $884.736\ \text{MHz}$ |
+| Output divider for `clk_ref` ($512 \cdot f_s$) | $36$ | $36$ |
+| Output divider for $1024 \cdot f_s$ (optional second output) | $18$ | $18$ |
+| Internal crystal load, register 183 | 8 pF, set by firmware | 8 pF, set by firmware |
+| Tuning step, one count of $b$ | $0.0308\ \text{ppm}$ | $0.0283\ \text{ppm}$ |
 
 ---
 

@@ -55,11 +55,16 @@ Pass criteria: synthesis completes and `check_timing.py` passes. It requires `cl
 ## 5. Hardware ERC/DRC Gate
 
 ```bash
-kicad-cli sch erc --severity-error --exit-code-violations hw/kicad/openring25.kicad_sch
-kicad-cli pcb drc --severity-error --exit-code-violations hw/kicad/openring25.kicad_pcb
+python3 hw/kicad/gen/board.py --check --footprints /usr/share/kicad/footprints
+kicad-cli sch erc --severity-all --exit-code-violations hw/kicad/openring25.kicad_sch
+kicad-cli sch export netlist -o build/openring25.net hw/kicad/openring25.kicad_sch
+python3 hw/kicad/gen/board.py --netlist build/openring25.net
+kicad-cli pcb drc --schematic-parity --severity-all --exit-code-violations hw/kicad/openring25.kicad_pcb  # once routed
 ```
 
-Pass criteria: zero error-severity ERC or DRC violations.
+Pass criteria: the generated files are up to date and match `hw/pins.pcf`, zero ERC and DRC violations of any severity, and the netlist equals the intended connections. Use KiCad 9. On Windows, give `--footprints` the `share/kicad/footprints` folder of the KiCad installation. Change the schematic only through `hw/kicad/gen/board.py`. Run DRC once `openring25.kicad_pcb` exists; commit that file only when it is routed.
+
+On Windows, KiCad 9.0.0 can crash on the first `sch erc` run with an empty configuration folder. Run it again.
 
 ## 6. C++20 Driver & Virtual-Hardware Gate
 

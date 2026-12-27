@@ -11,7 +11,7 @@ Violations require an immediate halt and rollback of the offending branch.
 
 * **Green List (Allowed sources only):**
   * Publicly released MOST Cooperation specifications (e.g., *MOST Specification Rev. 2.4 / 2.5 / 3.0 E2*) and *The MOST Book*.
-  * Public datasheets for off-the-shelf parts (Lattice iCE40UP5K/HX4K, Melexis MLX75608 or standard 650 nm POF FOTs, Si5351A, standard VCXOs).
+  * Public datasheets for off-the-shelf parts (Lattice iCE40UP5K/HX4K, TE 2-2141577-1 or other standard 650 nm POF FOTs, Si5351A, standard VCXOs).
   * Open-source standards and toolchains (I2S, SPI, SystemRDL, Yosys, Verilator, Cocotb, KiCad).
 * **Red List (Strictly prohibited — never search, read, summarize, or mimic):**
   * Leaked, confidential, or NDA-protected Microchip / SMSC INIC datasheets (e.g., OS8104, OS81050, OS81082, OS81110).
@@ -36,7 +36,7 @@ openring25/
 ├── specs/                   # Clean-room distilled Markdown/YAML specs (no code)
 ├── ref_model/or25_ref/      # Golden Python reference model (pytest verified)
 ├── rdl/or25_regs.rdl        # Single source of truth for host registers
-├── hw/                      # Hardware schematics (atopile/SKiDL) & KiCad PCB
+├── hw/                      # FPGA pinout, schematic generator (Python) & KiCad PCB
 ├── rtl/                     # Synthesizable SystemVerilog/Verilog (phy, framing, channels, host)
 ├── sim/                     # Cocotb testbenches, Verilator harnesses, SymbiYosys formal
 ├── sw/                      # C++20 core driver (libopenring25), shims, CLI tools
@@ -82,7 +82,7 @@ For every task or feature ticket, execute sequentially:
 Do not deviate from these unless formally amended in `/specs`:
 
 * **FPGA:** Lattice `iCE40UP5K-SG48` (primary, 128 KB SPRAM) or `iCE40HX4K-TQ144` (if higher Fmax is needed).
-* **Optical PHY:** 650 nm red RCLED + PIN photodiode FOT for 1 mm PMMA POF (e.g., MLX75608 or equivalent LVTTL/LVDS FOT).
+* **Optical PHY:** 650 nm red RCLED + PIN photodiode FOT for 1 mm PMMA POF (TE 2-2141577-1 on the Phase 2 board).
 * **Line Rate & Coding:** Biphase-mark at `512 * fs`:
   * `fs = 44.1 kHz` → `22.5792 Mbps` (max transition rate `45.1584 MHz`)
   * `fs = 48.0 kHz` → `24.5760 Mbps` (max transition rate `49.1520 MHz`)

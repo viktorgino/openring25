@@ -22,7 +22,7 @@ Do **not** start Phase `N+1` until Phase `N` passes all applicable gates in `or2
 
 ## Phase 2: Hardware PHY & Clock Recovery Prototype
 * Define pinout (`hw/pins.pcf`) and power/ground isolation guidelines for the 650 nm FOT.
-* Generate schematic (`atopile`/`SKiDL`) for an iCE40 PMOD or 4-layer dev board (`OpenRing25-PHY` / `OpenRing25-Core`) with FOT + Si5351A + SPI/I2S headers.
+* Generate the schematic (`hw/kicad/gen/board.py`) of a PMOD add-on for the iCESugar board with FOT + Si5351A. SPI and I2S use the iCESugar's own connectors.
 * Pass `kicad-cli` ERC/DRC gates and flag PCB layout for human review.
 * Capture a live MOST25 ring, receive-only, including its start-up, and use it to answer the open questions in `specs/SOURCES.md`. Without a ring, flag `[HUMAN_REVIEW_REQUIRED]`; Phase 3 may start, but transmitting on a real ring stays blocked.
 

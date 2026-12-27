@@ -61,6 +61,16 @@ def test_spdx_sidecar_does_not_override_a_wrong_header(spdx_repo: pathlib.Path) 
     assert check_spdx.main() == 1
 
 
+def test_spdx_skips_the_local_files_of_kicad(spdx_repo: pathlib.Path) -> None:
+    kicad = spdx_repo / "hw" / "kicad"
+    (kicad / "board-backups").mkdir()
+    for name in ("board.kicad_prl", "fp-info-cache", "~board.kicad_pcb.lck", "board-backups/board.kicad_pcb"):
+        (kicad / name).write_text("{}\n")
+    assert check_spdx.main() == 0
+    (kicad / "board.kicad_pcb").write_text("(kicad_pcb)\n")
+    assert check_spdx.main() == 1
+
+
 def test_spdx_checks_generated_files(spdx_repo: pathlib.Path) -> None:
     generated = spdx_repo / "rtl" / "host" / "generated"
     generated.mkdir(parents=True)

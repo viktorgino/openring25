@@ -1,0 +1,25 @@
+References,Quantity,Value,Footprint,Part number,Fitted,Requirement
+J1,1,iCESugar PMOD2,Connector_PinHeader_2.54mm:PinHeader_2x06_P2.54mm_Horizontal,,yes,
+C1 C2 C4,3,10u,Capacitor_SMD:C_0805_2012Metric,,yes,"Ceramic X5R or X7R, 10 V or more"
+C14,1,100u,Capacitor_Tantalum_SMD:CP_EIA-6032-28_Kemet-C,,yes,"Tantalum, 10 V or more, ESR 0.1 to 0.6 ohm"
+L1 L2,2,1u,Inductor_SMD:L_0805_2012Metric,,yes,"1 uH, 100 mA or more, 0.6 to 1.0 ohm"
+C3 C5 C10 C13 C6 C7,6,100n,Capacitor_SMD:C_0603_1608Metric,,yes,"Ceramic X5R or X7R, 10 V or more"
+U2,1,Si5351A-B-GT,Package_SO:MSOP-10_3x3mm_P0.5mm,Si5351A-B-GT,yes,
+Y1,1,"25 MHz, 8 pF",Crystal:Crystal_SMD_3225-4Pin_3.2x2.5mm,NX3225GA-25.000M-STD-CRG-2,yes,
+C11 C12,2,DNP,Capacitor_SMD:C_0603_1608Metric,,no,Position only
+R11 R12 R5,3,2.2k,Resistor_SMD:R_0603_1608Metric,,yes,
+R13,1,1R,Resistor_SMD:R_0603_1608Metric,,yes,
+FB1,1,600R,Inductor_SMD:L_0603_1608Metric,,yes,"Ferrite bead, 600 ohm at 100 MHz, 200 mA or more"
+C9,1,1u,Capacitor_SMD:C_0603_1608Metric,,yes,"Ceramic X5R or X7R, 10 V or more"
+R9,1,0R,Resistor_SMD:R_0603_1608Metric,,yes,
+R10,1,0R,Resistor_SMD:R_0603_1608Metric,,no,
+U1,1,TE 2-2141577-1,or25:TE_2-2141577-1,2-2141577-1,yes,
+R8,1,13.7k 1%,Resistor_SMD:R_0603_1608Metric,,yes,
+R1 R2 R6,3,33R,Resistor_SMD:R_0603_1608Metric,,yes,
+U3 U4,2,SN74LVC1G34DBV,Package_TO_SOT_SMD:SOT-23-5,SN74LVC1G34DBVR,yes,
+R3,1,100R,Resistor_SMD:R_0603_1608Metric,,yes,
+R4,1,1k,Resistor_SMD:R_0603_1608Metric,,yes,
+U5,1,SN74LVC1G79DBV (DNP),Package_TO_SOT_SMD:SOT-23-5,SN74LVC1G79DBVR,no,
+C8,1,100n,Capacitor_SMD:C_0603_1608Metric,,no,"Ceramic X5R or X7R, 10 V or more"
+R7,1,33R,Resistor_SMD:R_0603_1608Metric,,no,
+J2,1,Capture,Connector_PinHeader_2.54mm:PinHeader_1x06_P2.54mm_Vertical,,yes,

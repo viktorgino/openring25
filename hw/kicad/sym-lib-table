@@ -1,0 +1,4 @@
+(sym_lib_table
+  (version 7)
+  (lib (name "or25")(type "KiCad")(uri "${KIPRJMOD}/or25.kicad_sym")(options "")(descr "OpenRing25 parts"))
+)
