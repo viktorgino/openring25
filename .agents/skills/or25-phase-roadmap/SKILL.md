@@ -24,6 +24,7 @@ Do **not** start Phase `N+1` until Phase `N` passes all applicable gates in `or2
 * Define pinout (`hw/pins.pcf`) and power/ground isolation guidelines for the 650 nm FOT.
 * Generate schematic (`atopile`/`SKiDL`) for an iCE40 PMOD or 4-layer dev board (`OpenRing25-PHY` / `OpenRing25-Core`) with FOT + Si5351A + SPI/I2S headers.
 * Pass `kicad-cli` ERC/DRC gates and flag PCB layout for human review.
+* Capture a live MOST25 ring, receive-only, including its start-up, and use it to answer the open questions in `specs/SOURCES.md`. Without a ring, flag `[HUMAN_REVIEW_REQUIRED]`; Phase 3 may start, but transmitting on a real ring stays blocked.
 
 ## Phase 3: Core FPGA Gateware & Register Map
 * Author `rdl/or25_regs.rdl` and run PeakRDL sync gate.
@@ -38,4 +39,4 @@ Do **not** start Phase `N+1` until Phase `N` passes all applicable gates in `or2
 ## Phase 5: Hardware-in-the-Loop (HIL) & Real-World Ring Validation
 * Optical self-loopback test (1 mm POF patchcord) with zero bit errors.
 * 2-node ring test (Timing Master + Timing Slave) streaming 48 kHz I2S audio + continuous control traffic.
-* Passive optical tap test on a live ring (RX-only) confirming preamble lock and control-frame decoding.
+* Passive optical tap test of the finished receiver on a live ring (RX-only) confirming preamble lock and control-frame decoding.

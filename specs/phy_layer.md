@@ -2,7 +2,7 @@
 # OpenRing25 Physical Layer Specification (`or25_phy`)
 
 **Document ID:** `OR25-SPEC-PHY-001`  
-**Revision:** `1.3.0`  
+**Revision:** `1.4.0`  
 **Status:** Baseline Clean-Room Specification  
 
 ## 1. Scope and Compatibility
@@ -288,9 +288,9 @@ flowchart LR
 
 - Recovers symbol timing and frame rate $f_s$ from its optical RX port and frequency-locks its local VCXO or fractional PLL (`Si5351A`) so its outgoing TX UI clock has zero long-term frequency slip ($0\ \text{ppm}$) relative to the Timing Master.
 - Supports two TX forwarding paths:
-  1. **Active Regeneration Mode:** Decodes incoming frames, extracts/inserts synchronous TDM audio slots and asynchronous packets (only with a valid boundary descriptor, section 6.4) and control-channel slices (including in-flight `ack` updates on `frame_index = 14`), regenerates jitter-attenuated 8-UI preambles and BMC waveforms, and recomputes `frame_parity` (`Byte 63[0]`) with a deterministic node forwarding pipeline latency ($\le 32\ \text{UIs}$ in cut-through mode, which contradicts the $48\ \text{UIs}$ in `clocking_cdr.md` section 6.2 and is not resolved, or $1024\ \text{UIs}$ in store-and-forward mode).
-  2. **Deterministic Ring Bypass Mode (Logical Soft Bypass):** When asserted during startup, unconfigured standby, or fault recovery (`bypass_en = 1`, or prior to `frame_locked = 1` in a slave that was woken by light), routes the sampled/retimed incoming optical RX bit-level stream directly to the FOT TX output with minimal fixed repeater latency ($\le 4\ \text{UIs}$) without modifying any frame bits, maintaining physical ring continuity whenever 3.3 V power and FPGA configuration are present.
-- Published behaviour of an optical node: its bypass is closed while its controller is in reset. It then forwards the signal, is invisible to the network and is not counted (`SOURCED` `SPEC25` p. 106). A slave woken by light opens its bypass as soon as it has a short lock. The TimingMaster and a slave that wakes the ring open it at once and send light (`SOURCED` `SPEC25` p. 124). OpenRing25 follows this: a TimingMaster, a temporary TimingMaster (section 6.4) and a slave that wakes the ring do not wait for lock and send from their local clock.
+  1. **Active Regeneration Mode:** Decodes incoming frames, extracts/inserts synchronous TDM audio slots and asynchronous packets (only with a valid boundary descriptor, section 6.4) and control-channel slices (including in-flight `ack` updates on `frame_index = 14`), regenerates jitter-attenuated 8-UI preambles and BMC waveforms, and recomputes `frame_parity` (`Byte 63[0]`). The node delay is at most $32\ \text{UIs}$ in cut-through mode, measured with the elastic buffer at its nominal level (`clocking_cdr.md` section 6.2), or $1024\ \text{UIs}$ in store-and-forward mode. A preamble that the node does not recognise is forwarded UI by UI, inverted as a whole if the node's output level before it differs from the input level. Replacing it would remove super block and wakeup markers from the ring.
+  2. **Deterministic Ring Bypass Mode (Logical Soft Bypass):** When asserted during startup, unconfigured standby, or fault recovery (`bypass_en = 1`, or in a slave that was woken by light, until `frame_locked = 1` and its clock loop has settled, see `clocking_cdr.md` section 6.2), routes the sampled/retimed incoming optical RX bit-level stream directly to the FOT TX output with minimal fixed repeater latency ($\le 4\ \text{UIs}$) without modifying any frame bits, maintaining physical ring continuity whenever 3.3 V power and FPGA configuration are present.
+- Published behaviour of an optical node: its bypass is closed while its controller is in reset. It then forwards the signal, is invisible to the network and is not counted (`SOURCED` `SPEC25` p. 106). A slave woken by light opens its bypass as soon as it has a short lock. The TimingMaster and a slave that wakes the ring open it at once and send light (`SOURCED` `SPEC25` p. 124). A slave woken by light deliberately waits longer than this short lock, until its clock loop has settled, but no longer than $t_{\text{WaitNodes}}$ allows (`ORIGINAL`). For the others OpenRing25 follows the published rule: a TimingMaster, a temporary TimingMaster (section 6.4) and a slave that wakes the ring do not wait for lock and send from their local clock.
 - An active MOST25 node delays streaming data by 2 frames, and since Rev. 2.5 all nodes are assumed to be active (`SOURCED` `SPEC25` p. 9). OpenRing25 has not decided on its own streaming delay. A device that corrects for ring delay expects 2 frames per node.
 
 ### 6.3 Passive Optical Sniffer (`OR25_ROLE_PASSIVE_SNIFFER`)
@@ -306,7 +306,10 @@ MOST25 has no System Lock flag (`SOURCED` `SPEC25` p. 14). The boundary descript
 | :--- | :--- |
 | At start-up the TimingMaster sends BD `0x04`. Once it sees a stable lock, it changes to a valid value, 6 to 15. | `SOURCED` `SPEC25` p. 123 |
 | A slave treats the ring as closed when its lock is stable and the BD is valid | `SOURCED` `SPEC25` Fig. 3-8, p. 127, and p. 131 |
-| Only frames with a good preamble, line code and parity change this decision. After other frames the last state stays. Loss of frame lock clears it. | `ORIGINAL` |
+| A lock is stable after 75 to 115 ms without lock errors, or 250 to 260 ms during a ring break diagnosis | `SOURCED` `SPEC25` p. 199 and 201 |
+| OpenRing25 calls the lock stable after 4096 frames in a row with frame lock: 92.9 ms at 44.1 kHz, 85.3 ms at 48 kHz. The count is programmable up to at least 12480, because no single count fits the diagnosis time at both frame rates. | `ORIGINAL` (count), `DERIVED` (times) |
+| Only a loss of frame lock restarts the count. A preamble, line code or parity error does not. Otherwise an unknown super block preamble, about every 1024 frames, would keep the lock from ever becoming stable. | `ORIGINAL` |
+| Only a good frame, with a good preamble, line code and parity, changes the held BD and the ring-closed state. After other frames both stay as they are. Loss of frame lock clears both. | `ORIGINAL` |
 | During a ring break diagnosis, a slave that receives no light becomes a temporary TimingMaster and sends an invalid BD. Which value is not stated. | `SOURCED` `SPEC25` Fig. 3-12, p. 133 |
 | The TimingMaster checks that the frames it receives are the ones it sent, so that it does not lock to another node. Only the specification for newer rings states this. | `SOURCED` `SPEC30` Fig. 3-4, p. 124 |
 | An OpenRing25 TimingMaster makes the same check before it sends a valid BD. The method is not defined yet. | `ORIGINAL` |
@@ -315,6 +318,20 @@ MOST25 has no System Lock flag (`SOURCED` `SPEC25` p. 14). The boundary descript
 | With BD 0 to 5 there is no split into streaming and packet data. The receiver reports bytes 1 to 60 as one unsplit field and outputs no streaming or packet data from them. | `ORIGINAL` |
 | With BD 0 to 5 an active slave forwards bytes 1 to 60 unchanged and inserts no streaming or packet data | `ORIGINAL` |
 | A slave never changes the BD while it forwards frames. Only the TimingMaster sets it. | `SOURCED` `SPEC25` p. 110 (the TimingMaster manages it), `ORIGINAL` (forwarding rule) |
+
+`Or25RingMonitor` in the reference model implements the decision. It takes one frame lock result (`clocking_cdr.md` section 4.3) at a time:
+
+**Source:** `ORIGINAL`
+
+| Result | Lock count | Held BD | Ring closed |
+| :--- | :--- | :--- | :--- |
+| Loss of frame lock | 0 | None | No |
+| Good frame | +1, stops at the programmed count | BD of this frame | Yes, if the count including this frame is reached and this BD is 6 to 15. Otherwise no. |
+| Any other frame | +1, stops at the programmed count | Unchanged | Unchanged |
+
+`SPEC25` Fig. 3-8 calls the ring closed as soon as the BD is valid and checks the stable lock separately. OpenRing25 joins both conditions in one state.
+
+The held BD decides whether streaming output is muted and whether a slave may insert data, so one damaged frame changes neither. The reference model divides each frame by the frame's own BD. With a parity error that BD may be wrong, so tests must not compare the division of such a frame. After a short unlock in a running ring, the state is "not closed" until the lock is stable again. The host must not take that alone as a shutdown; it times critical unlocks itself (`clocking_cdr.md` section 4.3).
 
 An invalid BD is therefore not a line code or frame error. A ring can send such frames for up to 2 seconds at start-up, and for longer during a ring break diagnosis.
 
@@ -328,4 +345,4 @@ Reading the BD depends on two `ASSUMED` values: the bit order, and whether parit
 | $t_{\text{Config}}$ | 1975 ms | 2000 ms | 2015 ms | Limit for the whole start-up | `SOURCED` `SPEC25` p. 197 |
 | $t_{\text{Bypass}}$ | 50 ms | 70 ms | 100 ms | Shortest time a bypass stays closed when a node leaves a running ring | `SOURCED` `SPEC25` p. 199 |
 
-The lock times are in `clocking_cdr.md` section 4.3.
+The stable lock time is in the rule table above. The critical unlock time is in `clocking_cdr.md` section 4.3.

@@ -2,7 +2,7 @@
 # OpenRing25 Source Register
 
 **Document ID:** `OR25-SPEC-SRC-001`  
-**Revision:** `1.3.0`  
+**Revision:** `1.4.0`  
 
 This file defines how values in `/specs` are marked by source, and lists every document they cite.
 
@@ -67,7 +67,7 @@ Limits of these sources:
 
 ## 3. Open Questions for Real-Ring Compatibility
 
-A receive-only capture of a real MOST25 ring could answer most of these.
+A receive-only capture of a real MOST25 ring could answer most of these. It is planned at the end of Phase 2 (`plans/ORCHESTRATOR.md`).
 
 | # | Question | Current handling | Source |
 | :---: | :--- | :--- | :--- |

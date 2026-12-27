@@ -24,7 +24,11 @@ class FrameLockState(IntEnum):
 
 @dataclass(frozen=True)
 class FrameLockOutput:
-    """Per-frame output emitted at 1024-UI frame boundaries while LOCKED."""
+    """Per-frame output emitted at 1024-UI frame boundaries while LOCKED.
+
+    frame is None only after a line code error or on loss of lock. An unrecognized preamble
+    does not affect it: the frame is decoded as usual, with preamble_type=None.
+    """
 
     frame: Or25Frame | None
     preamble_type: PreambleType | None
@@ -386,26 +390,17 @@ class Or25FrameLockFsm:
         if self.ui_cnt >= 8:
             self._cur_frame_uis.append(ui)
             if self.ui_cnt == FRAME_UIS - 1 and len(self._cur_frame_uis) == FRAME_UIS:
-                if not self._cur_preamble_ok:
-                    return FrameLockOutput(
-                        frame=None,
-                        preamble_type=None,
-                        preamble_ok=False,
-                        bmc_ok=False,
-                        parity_ok=False,
-                        state=self.state,
-                        frame_locked=self.frame_locked,
-                    )
                 try:
                     decoded, parity_ok, _ = Or25Frame.decode_uis(
                         self._cur_frame_uis,
                         prev_ui=self._cur_prev_ui,
                         verify_parity=False,
+                        require_preamble=False,
                     )
                     return FrameLockOutput(
                         frame=decoded,
                         preamble_type=self._cur_preamble_type,
-                        preamble_ok=True,
+                        preamble_ok=self._cur_preamble_ok,
                         bmc_ok=True,
                         parity_ok=parity_ok,
                         state=self.state,
@@ -415,7 +410,7 @@ class Or25FrameLockFsm:
                     return FrameLockOutput(
                         frame=None,
                         preamble_type=self._cur_preamble_type,
-                        preamble_ok=True,
+                        preamble_ok=self._cur_preamble_ok,
                         bmc_ok=False,
                         parity_ok=False,
                         state=self.state,

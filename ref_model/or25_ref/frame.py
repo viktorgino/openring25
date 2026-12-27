@@ -125,9 +125,12 @@ class Or25Frame:
 
     With a boundary descriptor of 0..5 the ring is not closed and Bytes 1..60 have no
     division: they are in unsplit_payload, and sync_payload and async_payload are empty.
+
+    preamble is None in a received frame whose preamble was not recognized. Such a frame
+    cannot be encoded again, because its waveform is not kept.
     """
 
-    preamble: PreambleType
+    preamble: PreambleType | None
     boundary_descriptor: int
     sync_payload: bytes
     async_payload: bytes
@@ -136,13 +139,14 @@ class Or25Frame:
     unsplit_payload: bytes = b""
 
     def __post_init__(self) -> None:
-        try:
-            ptype = PreambleType(self.preamble)
-        except ValueError as exc:
-            raise Or25PreambleError(
-                f"Invalid frame preamble: {self.preamble!r}"
-            ) from exc
-        object.__setattr__(self, "preamble", ptype)
+        if self.preamble is not None:
+            try:
+                ptype = PreambleType(self.preamble)
+            except ValueError as exc:
+                raise Or25PreambleError(
+                    f"Invalid frame preamble: {self.preamble!r}"
+                ) from exc
+            object.__setattr__(self, "preamble", ptype)
 
         _check_boundary_descriptor(self.boundary_descriptor)
         lengths = (len(self.sync_payload), len(self.async_payload), len(self.unsplit_payload))
@@ -188,6 +192,8 @@ class Or25Frame:
 
     def to_logical_bytes(self) -> bytes:
         """Pack frame into its 64-byte logical representation."""
+        if self.preamble is None:
+            raise Or25PreambleError("Cannot encode a frame with an unrecognized preamble")
         b0 = ((int(self.preamble) & 0x0F) << 4) | (self.boundary_descriptor & 0x0F)
         b63 = (self.status.to_u7() << 1) | self.frame_parity
         return (
@@ -236,6 +242,7 @@ class Or25Frame:
     def encode_uis(self, prev_ui: int = 0) -> tuple[list[int], int]:
         """Encode frame into 1024 physical UIs (8-UI preamble + 1016 BMC UIs)."""
         raw_64 = self.to_logical_bytes()
+        assert self.preamble is not None  # Checked by to_logical_bytes
         pre_wf, p = encode_preamble(self.preamble, prev_ui=prev_ui)
         bd_bits = [(self.boundary_descriptor >> shift) & 1 for shift in range(3, -1, -1)]
         bd_uis, p = bmc_encode_bits(bd_bits, prev_ui=p)
@@ -249,14 +256,19 @@ class Or25Frame:
         prev_ui: int,
         *,
         verify_parity: bool = True,
+        require_preamble: bool = True,
     ) -> tuple[Or25Frame, bool, int]:
-        """Decode a 1024-UI physical frame into (Or25Frame, parity_ok, end_prev_ui)."""
+        """Decode a 1024-UI physical frame into (Or25Frame, parity_ok, end_prev_ui).
+
+        With require_preamble=False, an unrecognized preamble gives a frame with
+        preamble=None instead of an error.
+        """
         if len(uis_1024) != FRAME_UIS:
             raise Or25FrameError(
                 f"Physical frame must contain {FRAME_UIS} UIs, got {len(uis_1024)}"
             )
         ptype = match_preamble(uis_1024[:8], prev_ui=prev_ui)
-        if ptype is None:
+        if ptype is None and require_preamble:
             raise Or25PreambleError("Corrupted or unrecognized 8-UI preamble waveform")
 
         bd_bits, p = bmc_decode_uis(uis_1024[8:16], prev_ui=uis_1024[7])

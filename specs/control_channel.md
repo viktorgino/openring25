@@ -2,7 +2,7 @@
 # OpenRing25 Control Channel Specification (`or25_ctrl`)
 
 **Document ID:** `OR25-SPEC-CTRL-001`  
-**Revision:** `2.2.0`  
+**Revision:** `2.3.0`  
 **Status:** Receive path specified. Transmit path blocked, see section 8.  
 
 Revision `2.0.0` replaces the OpenRing25 control block of revision `1.0.0` with the published MOST25 control message. The two layouts are not compatible.
@@ -74,7 +74,9 @@ The state machine is OpenRing25's own design. It advances once per frame. `expec
 
 If frame $k$ fails its parity check or its line code check, bit $k$ of `block_frame_err_mask` is set. The mask is reported with the block. An unrecognised preamble alone does not set the bit: the control bytes may be intact, and the CRC still protects them.
 
-> **Limitation of the reference model:** `Or25FrameLockFsm` discards the whole frame when it does not recognise the preamble. In a full receive chain, a block that starts with an unknown preamble therefore keeps block lock but loses its first two bytes and fails the CRC. RTL should decode such a frame instead.
+Frame lock therefore decodes a frame with an unrecognised preamble as usual (`clocking_cdr.md` section 4.3). In `BLOCK_LOCKED`, a block that starts with an unknown super block preamble loses no data, as long as there are fewer than `K_miss` such starts in a row. In `BLOCK_SYNCING`, both the stored block and the block that starts there are lost, as the table says.
+
+The two bytes stored for a frame with a line code error are undefined. If it is one of frames 0 to 13, the CRC result of the block is undefined too. Tests must not compare undefined values (`ORIGINAL`).
 
 ---
 

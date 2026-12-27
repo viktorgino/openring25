@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 import math
 import random
 import pytest
@@ -99,7 +100,7 @@ def test_cdr_zero_ppm_across_all_initial_sampling_phases(initial_phase_ui: float
             frame_locked=out.frame_locked,
             preamble=out.preamble_type,
             control_slice=out.frame.control_slice if out.frame else b"\x00\x00",
-            frame_err=not (out.preamble_ok and out.bmc_ok and out.parity_ok),
+            frame_err=not (out.bmc_ok and out.parity_ok),
         )
         if res is not None:
             blk, crc_ok = res
@@ -311,6 +312,116 @@ def test_bit_error_in_the_boundary_descriptor_is_reported_and_keeps_lock(
     assert [o.frame.boundary_descriptor for o in outs] == [sent, sent, read, sent, sent]
 
 
+@pytest.mark.parametrize("prev_ui", [0, 1])
+def test_super_block_with_an_unknown_preamble_is_received_intact(prev_ui: int) -> None:
+    """A block that starts with any preamble we do not know loses no data."""
+    rng = random.Random(64)
+    # Legal start edge and level, runs of at most 3 UI, but not one of ours
+    unknown = (1, 1, 1, 0, 0, 1, 1, 0)
+    blocks = [Or25ControlBlock(0x0101, 0x0100, 0, rng.randbytes(17)) for _ in range(5)]
+    uis = [1 - prev_ui, prev_ui]
+    frames: list[Or25Frame] = []
+    level = prev_ui
+    for k in range(80):
+        payload = rng.randbytes(60)
+        frame = Or25Frame(
+            preamble=PreambleType.BLOCK if k % 16 == 0 else PreambleType.FRAME,
+            boundary_descriptor=10,
+            sync_payload=payload[:40],
+            async_payload=payload[40:],
+            control_slice=blocks[k // 16].to_control_slices()[k % 16],
+        )
+        f_uis, level = frame.encode_uis(prev_ui=level)
+        if k == 48:
+            f_uis[:8] = [u ^ prev_ui for u in unknown]
+            frame = replace(frame, preamble=None)
+        uis += f_uis
+        frames.append(frame)
+
+    outs = Or25FrameLockFsm().push_uis(uis)
+    assert [o.frame for o in outs] == frames[3:]
+    assert all(o.frame_locked and o.bmc_ok and o.parity_ok for o in outs)
+    assert [k for k, o in enumerate(outs, start=3) if not o.preamble_ok] == [48]
+
+    bsync = Or25BlockSyncFsm()
+    results = []
+    for o in outs:
+        assert o.frame is not None
+        res = bsync.step(
+            o.frame_locked,
+            o.preamble_type,
+            o.frame.control_slice,
+            frame_err=not (o.bmc_ok and o.parity_ok),
+        )
+        if res is not None:
+            assert bsync.last_block_frame_err_mask == 0
+            results.append(res)
+    assert results == [(b, True) for b in blocks[1:]]
+    assert bsync.start_miss_count == 1
+
+
+@pytest.mark.parametrize("error", ["parity", "line code"])
+def test_errors_after_an_unknown_preamble_are_still_reported(error: str) -> None:
+    _, frames = _numbered_block_stream(1)
+    fsm = Or25FrameLockFsm()
+    for uis in frames[:5]:
+        fsm.push_uis(uis)
+    bad = [frames[5][0], frames[5][1] ^ 1, *frames[5][2:]]
+    if error == "parity":  # One wrong data bit inverts every later level
+        bad = bad[:101] + [u ^ 1 for u in bad[101:]]
+    else:
+        bad[100] = bad[99]
+    [out] = fsm.push_uis(bad)
+    assert out.frame_locked is True and out.preamble_ok is False
+    assert out.parity_ok is False
+    assert out.bmc_ok is (error == "parity")
+    assert (out.frame is None) is (error == "line code")
+
+
+@pytest.mark.parametrize("index", [0, 5])
+def test_line_code_error_keeps_the_preamble_type(index: int) -> None:
+    """Block sync needs the type of frame 0 even if the frame has a line code error."""
+    _, frames = _numbered_block_stream(2)
+    fsm = Or25FrameLockFsm()
+    for uis in frames[: 16 + index]:
+        fsm.push_uis(uis)
+    bad = list(frames[16 + index])
+    bad[100] = bad[99]
+    [out] = fsm.push_uis(bad)
+    assert out.preamble_type is (PreambleType.BLOCK if index == 0 else PreambleType.FRAME)
+    assert out.preamble_ok is True and out.frame_locked is True
+    assert (out.frame, out.bmc_ok, out.parity_ok) == (None, False, False)
+
+
+def test_bit_slip_gives_at_most_k_loss_wrong_frames() -> None:
+    """One extra bit moves everything after it. The first wrong frame has a good preamble."""
+    rng = random.Random(3)
+    uis = [0]
+    prev_ui = 0
+    frames: list[Or25Frame] = []
+    slip_at = 0
+    for k in range(12):
+        payload = rng.randbytes(60)
+        frames.append(
+            Or25Frame(PreambleType.FRAME, 8, payload[:32], payload[32:], bytes([k, 0x5A]))
+        )
+        f_uis, prev_ui = frames[-1].encode_uis(prev_ui=prev_ui)
+        if k == 5:
+            slip_at = len(uis) + 500
+        uis += f_uis
+    level = uis[slip_at - 1]
+    uis[slip_at:slip_at] = [1 - level, level]
+
+    fsm = Or25FrameLockFsm(k_loss=3)
+    outs = fsm.push_uis(uis)
+    lost = next(n for n, o in enumerate(outs) if not o.frame_locked)
+    assert [o.frame for o in outs[: lost - 3]] == frames[3:5]
+    wrong = outs[lost - 3 : lost]
+    assert [o.preamble_ok for o in wrong] == [True, False, False]
+    assert all(o.frame not in frames for o in wrong)
+    assert fsm.frame_locked is True  # Locked again on the moved position
+
+
 def test_cdr_wrong_phase_detector_ignores_valid_data_and_loss_of_signal() -> None:
     for payload in ("random", "zeros", "ones"):
         uis = _short_stream(payload)
@@ -386,6 +497,11 @@ def test_frame_lock_fsm_midframe_lock_false_candidate_flywheel_and_los() -> None
         assert fsm.frame_locked is True
         assert len(out_bad) == 1
         assert out_bad[0].preamble_ok is False
+        assert out_bad[0].preamble_type is None
+        # The rest of the frame is intact and is decoded as usual
+        assert out_bad[0].bmc_ok is True and out_bad[0].parity_ok is True
+        assert out_bad[0].frame is not None and out_bad[0].frame.preamble is None
+        assert out_bad[0].frame.control_slice == bytes([idx, idx ^ 0xFF])
 
     # Valid Frame 9 resets loss_cnt back to 0!
     out_f9 = fsm.push_uis(per_frame_uis[9])
@@ -532,7 +648,7 @@ def test_frames_around_an_outage_are_never_joined_into_one_block(
                 out.frame_locked,
                 out.preamble_type,
                 out.frame.control_slice if out.frame else b"\x00\x00",
-                frame_err=out.frame is None,
+                frame_err=not (out.bmc_ok and out.parity_ok),
             )
             if res is not None:
                 emitted.append((*res, bsync.last_block_frame_err_mask))

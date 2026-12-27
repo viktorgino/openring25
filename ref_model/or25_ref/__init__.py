@@ -64,6 +64,7 @@ from .frame import (
     Or25ParityError,
     compute_frame_parity,
 )
+from .ring import LOCK_STABLE_FRAMES, Or25RingMonitor
 from .spec_loader import DEFAULT_FRAME_SPEC_PATH, load_frame_format_spec
 
 __all__ = [
@@ -82,6 +83,7 @@ __all__ = [
     "FRAME_BITS",
     "FRAME_BYTES",
     "FRAME_UIS",
+    "LOCK_STABLE_FRAMES",
     "PREAMBLE_WAVEFORMS",
     "SHARED_PAYLOAD_BYTES",
     "SHARED_PAYLOAD_QUADLETS",
@@ -111,6 +113,7 @@ __all__ = [
     "Or25ParityError",
     "Or25PreambleError",
     "Or25QuadCdr",
+    "Or25RingMonitor",
     "PreambleType",
     "bmc_decode_bytes",
     "bmc_decode_uis",

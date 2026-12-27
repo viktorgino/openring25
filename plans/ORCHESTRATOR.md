@@ -186,6 +186,7 @@ The Orchestrator tracks progress by checking off these milestones sequentially. 
 * \[ \] Define pinout (`hw/pins.pcf`) and power/ground isolation guidelines for the 650 nm FOT.
 * \[ \] Generate schematic using `atopile`/`SKiDL` for an iCE40 PMOD or standalone 4-layer dev board (`OpenRing25-PHY` / `OpenRing25-Core`) with FOT + Si5351A + SPI/I2S headers.
 * \[ \] Pass `kicad-cli` ERC/DRC gates and flag PCB layout for human review.
+* \[ \] Capture a live MOST25 ring, receive-only, with the Phase 2 receiver board on an optical tap. Record its start-up from dark, and at least two super blocks (2048 frames) in normal operation. Decode the recording offline with `ref_model` and update the open questions in `specs/SOURCES.md` section 3. A logic analyser on the FOT data output is enough, so this needs no gateware. If no ring is available, flag `[HUMAN_REVIEW_REQUIRED]`: Phase 3 may start, because RTL keeps the unknown values configurable, but transmitting on a real ring stays blocked.
 
 ### Phase 3: Core FPGA Gateware & Register Map
 
@@ -206,4 +207,4 @@ The Orchestrator tracks progress by checking off these milestones sequentially. 
 
 * \[ \] Optical self-loopback test (1 mm POF patchcord) verifying eye diagram and zero bit errors.
 * \[ \] 2-node ring test (Board A = Timing Master, Board B = Timing Slave) streaming 48 kHz I2S audio + continuous control traffic.
-* \[ \] Passive optical tap test on a live automotive MOST25 ring (RX-only) to confirm preamble lock and control-frame decoding.
+* \[ \] Passive optical tap test of the finished receiver on a live automotive MOST25 ring (RX-only) to confirm preamble lock and control-frame decoding in the FPGA.

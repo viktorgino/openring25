@@ -2,7 +2,7 @@
 # OpenRing25 Clocking, Digital CDR, and Timing Recovery Specification (`or25_cdr`)
 
 **Document ID:** `OR25-SPEC-CDR-001`  
-**Revision:** `1.5.0`  
+**Revision:** `1.6.0`  
 **Status:** Baseline Clean-Room Specification  
 
 ## 1. Scope and Compatibility
@@ -161,7 +161,7 @@ stateDiagram-v2
     TENTATIVE_LOCK --> LOCKED : ui_cnt == 7 and preamble_match == 1\nand (lock_cnt + 1) == K_lock [3]\n(frame_locked = 1, lock_cnt = 3)
     LOCKED --> UNLOCKED : signal_lost == 1 or pll_locked == 0\n(frame_locked = 0)
     LOCKED --> LOCKED : ui_cnt == 7 and preamble_match == 1\n(loss_cnt = 0)
-    LOCKED --> LOCKED : ui_cnt == 7 and preamble_match == 0\nand (loss_cnt + 1) < K_loss\n(loss_cnt++, mark frame error)
+    LOCKED --> LOCKED : ui_cnt == 7 and preamble_match == 0\nand (loss_cnt + 1) < K_loss\n(loss_cnt++, preamble_ok = 0)
     LOCKED --> PREAMBLE_HUNT : ui_cnt == 7 and preamble_match == 0\nand (loss_cnt + 1) == K_loss [3]\n(frame_locked = 0, loss_cnt = 0)
 ```
 
@@ -174,11 +174,22 @@ stateDiagram-v2
 | `UNLOCKED` | `0` | Wait for `pll_locked && !signal_lost` | Immediately enter `PREAMBLE_HUNT` when optical transitions resume |
 | `PREAMBLE_HUNT` | `0` | Evaluate `preamble_match` on every UI | On `preamble_match`: set `ui_cnt = 7`, `lock_cnt = 0`, `loss_cnt = 0`, enter `TENTATIVE_LOCK` |
 | `TENTATIVE_LOCK` | `0` | `ui_cnt = (ui_cnt + 1) mod 1024` | At `ui_cnt == 7`: if `!preamble_match` $\rightarrow$ `PREAMBLE_HUNT`; else if `lock_cnt + 1 == 3` ($K_{\text{lock}}$) $\rightarrow$ `LOCKED`; else `lock_cnt++` |
-| `LOCKED` | `1` | `ui_cnt = (ui_cnt + 1) mod 1024`; decode BMC on `ui_cnt in 8..1023` | At `ui_cnt == 7`: if `preamble_match` $\rightarrow$ `loss_cnt = 0`; else if `loss_cnt + 1 == 3` ($K_{\text{loss}}$) $\rightarrow$ `PREAMBLE_HUNT` (`frame_locked = 0`); else `loss_cnt++` (flywheel) |
+| `LOCKED` | `1` | `ui_cnt = (ui_cnt + 1) mod 1024`; decode BMC on `ui_cnt in 8..1023` | At `ui_cnt == 7`: if `preamble_match` $\rightarrow$ `loss_cnt = 0`; else if `loss_cnt + 1 == 3` ($K_{\text{loss}}$) $\rightarrow$ `PREAMBLE_HUNT` (`frame_locked = 0`); else `loss_cnt++` and decode the frame as usual (flywheel) |
 
-### 4.3 Loss-of-Lock Reporting
+### 4.3 Frame Results and Loss-of-Lock Reporting
 
-Frame lock reports one result per completed frame while `LOCKED`, and exactly one result each time it leaves `LOCKED`. The second kind tells control block sync to discard its partial block. Without it, frames from before and after a gap would be joined into one 32-byte block, and that block can still pass its CRC check.
+Frame lock reports one result per completed frame while `LOCKED`, and exactly one result each time it leaves `LOCKED`. In the results for completed frames:
+
+**Source:** `ORIGINAL`
+
+| Received frame | Preamble type | `preamble_ok` | Frame content | `bmc_ok` | `parity_ok` |
+| :--- | :--- | :---: | :--- | :---: | :---: |
+| No error | As received | `1` | Decoded | `1` | `1` |
+| Wrong parity | As received | `1` | Decoded | `1` | `0` |
+| Line code error | As received | `1` | None | `0` | `0` |
+| Preamble not recognised | None | `0` | As in the rows above | As above | As above |
+
+An unrecognised preamble does not make a frame invalid. It may be a super block or wakeup preamble whose waveform is unknown (`phy_layer.md` section 5.1). Frame lock keeps the frame position, so the streaming, packet and control bytes are still read correctly. After a slip of the bit stream the position is wrong. The rest of the current frame and up to $K_{\text{loss}} - 1$ further frames then have wrong content, so up to $K_{\text{loss}}$ wrong frames can be reported before lock is lost. The first of them still has `preamble_ok = 1`. Parity and the line code check catch only some of them. The result on leaving `LOCKED` tells control block sync to discard its partial block. Without it, frames from before and after a gap would be joined into one 32-byte block, and that block can still pass its CRC check.
 
 **Source:** `ORIGINAL`
 
@@ -193,7 +204,7 @@ Frame lock reports one result per completed frame while `LOCKED`, and exactly on
 - No result is given while `UNLOCKED`, `PREAMBLE_HUNT` or `TENTATIVE_LOCK`, so a long outage gives one loss result, not one per UI.
 - Consumers must pass the loss result on to control block sync, which then enters `BLOCK_UNLOCKED` (see `control_channel.md`).
 
-These results report every loss at once. The host filters them for network management: lock counts as stable after 75 to 115 ms without lock errors, and an accumulated unlocked time of 60 to 100 ms counts as a critical unlock (`SOURCED` `SPEC25` p. 199). During a ring break diagnosis, the first range is 250 to 260 ms (`SOURCED` `SPEC25` p. 201).
+These results report every loss at once. The receiver itself decides when the lock is stable (`phy_layer.md` section 6.4). The host times critical unlocks: an accumulated unlocked time of 60 to 100 ms counts as a critical unlock (`SOURCED` `SPEC25` p. 199).
 
 ---
 
@@ -272,15 +283,19 @@ All local synchronous audio clocks are generated by synchronous integer division
 
 1. **PHY RX-to-Local TX Cut-Through Elastic Buffer (Timing Slave Active Regeneration):**
    - Absorbs instantaneous phase wander between incoming recovered UIs (`ui_count` $\in \{0, 1, 2\}$) and outgoing `clk_sys` UIs ($1\ \text{UI/cycle}$) while the PFD/PI loop tracks low-frequency ring wander.
-   - **Minimum Capacity:** `64 UIs` ($32\ \text{bits} = 4\ \text{bytes}$), initialized at half-depth (`32 UIs` $= \pm 16\ \text{UIs} = \pm 325.5\ \text{ns}$ wander margin at $48\ \text{kHz}$).
-   - **Cut-Through Node Latency:** $32\ \text{UIs}$ elastic center $+ \le 16\ \text{UIs}$ BMC/preamble/parity pipeline $= \le 48\ \text{UIs}$ ($\le 0.98\ \mu\text{s}$ per active Timing Slave).
+   - **Minimum Capacity:** `32 UIs` ($16\ \text{bits}$). The PFD/PI loop holds it half full, at `16 UIs`, so the wander margin is $\pm 16\ \text{UIs}$ ($\pm 325.5\ \text{ns}$ at $48\ \text{kHz}$).
+   - **Cut-Through Node Delay:** $16\ \text{UIs}$ buffer level $+ \le 16\ \text{UIs}$ BMC/preamble/parity pipeline $= \le 32\ \text{UIs}$: $709\ \text{ns}$ at $44.1\ \text{kHz}$, $651\ \text{ns}$ at $48\ \text{kHz}$ (`DERIVED`). Wander can add up to $16\ \text{UIs}$ for a time. The $16$ UIs for the pipeline are a design target that RTL has to prove.
+   - **Why 32 UIs:** no delay limit is published for a MOST25 node. A MOST50 node must stay below $1\ \mu\text{s}$ (`SOURCED` `SPEC25` p. 187). The $48\ \text{UIs}$ of earlier revisions would take $1063\ \text{ns}$ at $44.1\ \text{kHz}$ (`DERIVED`). They came from a buffer level of $32\ \text{UIs}$, twice what the stated wander margin needs.
+   - **Limits of the margin (simulated, `DERIVED`):** with updates at $250\ \text{Hz}$, a sudden change of the ring frequency uses up $16\ \text{UIs}$ at about $20\ \text{ppm}$ with a loop corner of $10\ \text{Hz}$, and at about $40\ \text{ppm}$ with $25\ \text{Hz}$. One update of delay in the loop lowers this to about $15$ and $25\ \text{ppm}$. At the full offset of $1100\ \text{ppm}$ before the loop has settled, the margin lasts only 14 frames.
+   - **Bypass until the loop has settled (`ORIGINAL`):** a slave woken by light keeps its bypass closed until then. A slave that wakes the ring and a temporary TimingMaster do not wait (`phy_layer.md` section 6.2). "Settled" means that $|e_\phi|$ stayed below a programmable limit for a programmable number of frames. Defaults are $4\ \text{UIs}$ and $480$ frames (about $10\ \text{ms}$), to be confirmed in Phase 2. The condition applies once, at wake-up. A later loss of frame lock does not close the bypass by itself: the node goes on with the clock in holdover (section 5.1).
+   - **Fast acquisition is required (`ORIGINAL`):** the bypass must open within $t_{\text{WaitNodes}}$, at most $100\ \text{ms}$ after light at the input (`SOURCED` `SPEC25` p. 197). The narrow loop alone is too slow. From $1100\ \text{ppm}$ it needs about $220\ \text{ms}$ at a corner of $10\ \text{Hz}$ and about $100\ \text{ms}$ at $25\ \text{Hz}$ to come within $16\ \text{UIs}$, both with a damping of $0.85$. The higher damping that $0.1\ \text{dB}$ peaking needs makes it take seconds (simulated, `DERIVED`). The slave must therefore first measure the frequency offset, for example from the CDR slip count over about $20\ \text{ms}$, load it into the integrator, centre the local frame counter, and only then switch to the narrow loop. **To check in Phase 2:** the whole sequence on real hardware.
 2. **Timing Master Ring-Closure Elastic Buffer:**
    - Absorbs total optical propagation delay ($4.97\ \text{ns/m}$ in PMMA POF, `SOURCED` `POFAN` p. 9) plus $N$ slave forwarding delays modulo $1024\ \text{UIs}$.
    - **Capacity:** `2048 UIs` ($2\ \text{frames} = 128\ \text{bytes}$, fits in a single `iCE40` `SB_RAM40_4K` 4-Kb EBR block) to align returning frames cleanly onto the next outgoing master frame boundary without fractional-frame truncation.
 3. **Synchronous I2S/TDM Audio Slot Buffer:**
    - Decouples burst extraction of `sync_payload` (`24..60 bytes/frame`, or none with a boundary descriptor below 6) from continuous serial I2S/TDM shifting.
    - **Capacity:** `4 frames` ($4 \times 60 = 240\ \text{bytes}$, 1 EBR block), nominal fill level `2 frames` ($41.7\ \mu\text{s}$ latency at $48\ \text{kHz}$).
-   - While the boundary descriptor is below 6 or frame lock is lost, the I2S/TDM clocks keep running and the data output is 0. The buffer is emptied, and filled to 2 frames again before output resumes.
+   - While the held boundary descriptor (`phy_layer.md` section 6.4) is below 6 or unknown, which includes loss of frame lock, the I2S/TDM clocks keep running and the data output is 0. The buffer is emptied, and filled to 2 frames again before output resumes.
 4. **Host SPI/QSPI Asynchronous & Sniffer Packet FIFOs (`iCE40UP5K` SPRAM):**
    - In `OR25_ROLE_PASSIVE_SNIFFER` or high-throughput async mode, `iCE40UP5K` provides four $256\text{-Kb}$ (`32 KB`) `SB_SPRAM256KA` blocks ($128\ \text{KB}$ total).
    - Allocating `32 KB` (`512` complete 64-byte frames) to RX Sniffer/Async buffering absorbs up to **$10.67\ \text{ms}$** of host SPI interrupt/DMA service latency at full $48.0\ \text{kHz}$ line rate without dropping a single frame.

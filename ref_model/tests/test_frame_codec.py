@@ -294,3 +294,29 @@ def test_logical_and_wire_bit_error_injection_detection() -> None:
     )
     assert parity_ok is False
     assert dec_bad.boundary_descriptor == frame.boundary_descriptor
+
+
+def test_frame_with_an_unknown_preamble_can_be_decoded_but_not_encoded() -> None:
+    sent = Or25Frame(
+        preamble=PreambleType.FRAME,
+        boundary_descriptor=9,
+        sync_payload=bytes(range(36)),
+        async_payload=bytes(range(24)),
+        control_slice=b"\xA5\x5A",
+    )
+    uis, _ = sent.encode_uis(prev_ui=0)
+    uis[1] ^= 1
+
+    with pytest.raises(Or25PreambleError):
+        Or25Frame.decode_uis(uis, prev_ui=0)
+    frame, parity_ok, end_ui = Or25Frame.decode_uis(uis, prev_ui=0, require_preamble=False)
+    assert frame.preamble is None and parity_ok is True and end_ui == uis[-1]
+    assert frame.shared_payload == sent.shared_payload
+    assert frame.control_slice == sent.control_slice
+    assert frame.frame_parity == sent.frame_parity
+
+    # The waveform is not kept, so there is nothing to send
+    with pytest.raises(Or25PreambleError):
+        frame.to_logical_bytes()
+    with pytest.raises(Or25PreambleError):
+        frame.encode_uis()
