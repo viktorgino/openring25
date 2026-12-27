@@ -110,6 +110,7 @@ TEST_CASE("gaps in the sequence numbers are counted") {
     CHECK(lost_blocks(1020) == 0);
     CHECK(lost_blocks(1021) == 0);
     CHECK(lost_blocks(3) == 5);
+    CHECK(lost_blocks(304) == 300);
 }
 
 TEST_CASE("words that do not form records are noticed, until the next reset") {

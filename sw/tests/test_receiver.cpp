@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <catch2/catch_test_macros.hpp>
+#include <utility>
 #include <vector>
 
 #include "bench.hpp"
@@ -39,8 +40,10 @@ TEST_CASE("a listener finds the frame rate") {
     const auto [rate, frequency] = GENERATE(std::pair{Rate::khz_44_1, 44'100.0}, std::pair{Rate::khz_48, 48'000.0});
     Bench bench;
     REQUIRE(bench.node.start(listener(Rate::automatic), bench.board.now_ms()) == Error::none);
-    bench.wait(120);  // it does not search in the dark
-    CHECK(bench.report.rate == Rate::khz_44_1);
+    for (int k = 0; k < 120; ++k) {  // it does not search in the dark
+        bench.wait(1);
+        CHECK(bench.report.rate == Rate::khz_44_1);
+    }
     bench.play(vectors::running_uis, frequency * (1 + 200e-6));
     CHECK(bench.until(State::ring_closed, 120).rate == rate);
     bench.board.dark();
@@ -225,10 +228,17 @@ namespace {
 struct FakeDevice final : Transport {
     std::array<std::uint32_t, 256> memory{};
     int fail_after = 10'000, stuck = -1;
+    std::uint32_t late_event = 0;  // comes just before the host clears events
+    std::vector<std::pair<std::size_t, std::uint32_t>> written;
 
     FakeDevice() {
         memory[Id::number] = Id::reset;
         memory[Version::number] = Version::reset;
+    }
+    /// The clock runs, and these bits of CORE_STATUS are 1 too.
+    void works(Value<CoreStatus> status = {}) {
+        memory[ClockStatus::number] = Value<ClockStatus>().set(ClockStatus::ready, true).word();
+        memory[CoreStatus::number] = status.set(CoreStatus::pll_locked, true).word();
     }
     bool transfer(std::span<const std::uint8_t> out, std::span<std::uint8_t> in) override {
         if (--fail_after < 0) return false;
@@ -240,7 +250,9 @@ struct FakeDevice final : Transport {
             const std::size_t number = out[1] + step * (k / 4);
             const std::uint32_t word = std::uint32_t{out[k]} << 24 | std::uint32_t{out[k + 1]} << 16 |
                                        std::uint32_t{out[k + 2]} << 8 | out[k + 3];
+            written.emplace_back(number, word);
             if (number == IrqStatus::number) {
+                memory[number] |= std::exchange(late_event, 0);
                 memory[number] &= ~word;  // a 1 clears an event
             } else if (static_cast<int>(number) != stuck) {
                 memory[number] = word;
@@ -274,14 +286,86 @@ TEST_CASE("a setting that does not stay is noticed") {
     }
 }
 
+TEST_CASE("events from before the start do not count, and none is lost") {
+    FakeDevice device;
+    device.memory[IrqStatus::number] = Value<IrqStatus>().set(IrqStatus::clock_fault, true).word();
+    Node node(device);
+    REQUIRE(node.start({}, 0) == Error::none);
+    CHECK(node.poll(1).ok());
+
+    device.works();
+    device.memory[IrqStatus::number] = Value<IrqStatus>().set(IrqStatus::lock_gained, true).word();
+    device.late_event = Value<IrqStatus>().set(IrqStatus::lock_lost, true).word();
+    const Report first = node.poll(2).value(), second = node.poll(3).value(), third = node.poll(4).value();
+    CHECK((first.events.get(IrqStatus::lock_gained) && !first.events.get(IrqStatus::lock_lost)));
+    CHECK((!second.events.get(IrqStatus::lock_gained) && second.events.get(IrqStatus::lock_lost)));
+    CHECK(third.events.word() == 0);
+}
+
+TEST_CASE("each frame rate gets its full time") {
+    FakeDevice device;
+    device.works(Value<CoreStatus>().set(CoreStatus::light, true));
+    Node node(device);
+    Settings settings;
+    settings.rate = Rate::automatic;
+    REQUIRE(node.start(settings, 0) == Error::none);
+    Rate last = Rate::khz_44_1;
+    std::uint32_t changed = 0;
+    int changes = 0;
+    for (std::uint32_t quarter = 0; quarter < 4 * 220; ++quarter) {  // four times in each ms
+        const Report report = node.poll(quarter / 4).value();
+        if (report.rate == last) continue;
+        CHECK(quarter / 4 - changed > Node::rate_limit_ms);
+        CHECK(report.state == State::clock);
+        last = report.rate;
+        changed = quarter / 4;
+        ++changes;
+    }
+    CHECK(changes == 4);
+}
+
+TEST_CASE("the slots to the ring change only while no samples are sent") {
+    FakeDevice device;
+    const auto status = Value<CoreStatus>().set(CoreStatus::tx_allowed, true);
+    device.works(status);
+    Node node(device);
+    Settings settings;
+    settings.role = Role::master;
+    settings.permit = TxPermit::only_openring25_nodes;
+    REQUIRE(node.start(settings, 0) == Error::none);
+    REQUIRE(node.poll(1).ok());
+    CHECK(node.close_ring(12) == Error::wrong_state);  // the lock is not stable
+    device.works(Value(status).set(CoreStatus::lock_stable, true));
+    CHECK(node.close_ring(12) == Error::none);
+
+    const auto audio = [](bool enable) {
+        return std::pair<std::size_t, std::uint32_t>(AudioCtrl::number,
+                                                     Value<AudioCtrl>().set(AudioCtrl::tx_enable, enable).word());
+    };
+    std::uint32_t now = 10;
+    for (const std::uint8_t first : {5, 9}) {  // from no slots, and from others
+        const SlotSet slots{Slot{first, 1}};
+        device.written.clear();
+        REQUIRE(node.set_tx_slots(slots, 12, now) == Error::none);
+        std::vector<std::uint32_t> times(device.written.size(), now);
+        while (!node.tx_slots_ready() && times.size() < 10) {
+            REQUIRE(node.poll(++now).ok());
+            times.resize(device.written.size(), now);
+        }
+        const decltype(device.written) wanted{
+            audio(false), {TxMap::number, first}, {TxMap::number + 1u, 0}, audio(true)};
+        REQUIRE(device.written == wanted);
+        CHECK((times[1] - times[0] >= 2 && times[3] - times[2] >= 2));
+    }
+}
+
 TEST_CASE("a record that a loss of the clock cut off does not spoil the next one") {
     FakeDevice device;
     Node node(device);
     Settings settings;
     settings.capture.set(CaptureCtrl::control, true);
     REQUIRE(node.start(settings, 0) == Error::none);
-    device.memory[ClockStatus::number] = Value<ClockStatus>().set(ClockStatus::ready, true).word();
-    device.memory[CoreStatus::number] = Value<CoreStatus>().set(CoreStatus::pll_locked, true).word();
+    device.works();
     REQUIRE(node.poll(1).ok());
     device.memory[CaptureData::number] = 1u << 27 | 3u << 25 | 11u << 16;  // one word follows
     device.memory[ControlData::number] = 8u << 27;                         // 8 words follow
