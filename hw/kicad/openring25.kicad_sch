@@ -2049,7 +2049,7 @@
 					(hide yes)
 				)
 			)
-			(property "Description" "Pmod plug-in module, 2x6 right-angle pins. P1 to P12 are Pmod pin numbers."
+			(property "Description" "Pmod plug-in module, 2x6 right-angle pins, numbered as in the Pmod specification."
 				(at 0 0 0)
 				(effects
 					(font
@@ -2075,97 +2075,7 @@
 				(pin passive line
 					(at 13.97 15.24 180)
 					(length 2.54)
-					(name "FOT_RX:P1"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "11"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin passive line
-					(at 13.97 12.7 180)
-					(length 2.54)
-					(name "STATUS:P2"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "9"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin passive line
-					(at 13.97 10.16 180)
-					(length 2.54)
-					(name "SDA:P3"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "7"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin passive line
-					(at 13.97 7.62 180)
-					(length 2.54)
-					(name "FOT_TX:P4"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "5"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin passive line
-					(at 13.97 5.08 180)
-					(length 2.54)
-					(name "GND:P5"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "3"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin passive line
-					(at 13.97 2.54 180)
-					(length 2.54)
-					(name "3V3:P6"
+					(name "FOT_RX"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -2181,16 +2091,16 @@
 					)
 				)
 				(pin passive line
-					(at 13.97 -2.54 180)
+					(at 13.97 12.7 180)
 					(length 2.54)
-					(name "RX_TEST:P7"
+					(name "STATUS"
 						(effects
 							(font
 								(size 1.27 1.27)
 							)
 						)
 					)
-					(number "12"
+					(number "2"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -2199,16 +2109,16 @@
 					)
 				)
 				(pin passive line
-					(at 13.97 -5.08 180)
+					(at 13.97 10.16 180)
 					(length 2.54)
-					(name "SCL:P8"
+					(name "SDA"
 						(effects
 							(font
 								(size 1.27 1.27)
 							)
 						)
 					)
-					(number "10"
+					(number "3"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -2217,45 +2127,9 @@
 					)
 				)
 				(pin passive line
-					(at 13.97 -7.62 180)
+					(at 13.97 7.62 180)
 					(length 2.54)
-					(name "SPARE:P9"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "8"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin passive line
-					(at 13.97 -10.16 180)
-					(length 2.54)
-					(name "CLK_REF:P10"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "6"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin passive line
-					(at 13.97 -12.7 180)
-					(length 2.54)
-					(name "GND:P11"
+					(name "FOT_TX"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -2271,16 +2145,142 @@
 					)
 				)
 				(pin passive line
-					(at 13.97 -15.24 180)
+					(at 13.97 5.08 180)
 					(length 2.54)
-					(name "3V3:P12"
+					(name "GND"
 						(effects
 							(font
 								(size 1.27 1.27)
 							)
 						)
 					)
-					(number "2"
+					(number "5"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin passive line
+					(at 13.97 2.54 180)
+					(length 2.54)
+					(name "3V3"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "6"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin passive line
+					(at 13.97 -2.54 180)
+					(length 2.54)
+					(name "RX_TEST"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "7"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin passive line
+					(at 13.97 -5.08 180)
+					(length 2.54)
+					(name "SCL"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "8"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin passive line
+					(at 13.97 -7.62 180)
+					(length 2.54)
+					(name "SPARE"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "9"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin passive line
+					(at 13.97 -10.16 180)
+					(length 2.54)
+					(name "CLK_REF"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "10"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin passive line
+					(at 13.97 -12.7 180)
+					(length 2.54)
+					(name "GND"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "11"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin passive line
+					(at 13.97 -15.24 180)
+					(length 2.54)
+					(name "3V3"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "12"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -2847,7 +2847,7 @@
 		)
 		(uuid "05d2b4cf-5e8f-5c64-a82c-942cb6b358d2")
 	)
-	(text "P1 to P12 are Pmod pin numbers.\nThe number at the pin is the footprint pad.\nThey differ on purpose, see gen/symbols.py."
+	(text "Pin and pad numbers are Pmod pin numbers.\nOther 2x6 header footprints count differently."
 		(exclude_from_sim no)
 		(at 17.78 21.59 0)
 		(effects
@@ -2883,7 +2883,7 @@
 				)
 			)
 		)
-		(property "Footprint" "Connector_PinHeader_2.54mm:PinHeader_2x06_P2.54mm_Horizontal"
+		(property "Footprint" "or25:Pmod_2x06_Male_Horizontal"
 			(at 40.64 53.34 0)
 			(effects
 				(font
@@ -2901,7 +2901,7 @@
 				(hide yes)
 			)
 		)
-		(property "Description" "Pmod plug-in module, 2x6 right-angle pins. P1 to P12 are Pmod pin numbers."
+		(property "Description" "Pmod plug-in module, 2x6 right-angle pins, numbered as in the Pmod specification."
 			(at 40.64 53.34 0)
 			(effects
 				(font
@@ -2910,41 +2910,41 @@
 				(hide yes)
 			)
 		)
-		(pin "11"
-			(uuid "be346650-0ee6-5024-a45e-15440025c4e6")
-		)
-		(pin "9"
-			(uuid "398862df-ac98-5b6f-a290-c91b8683b7f9")
-		)
-		(pin "7"
-			(uuid "d70519fa-fe54-5fa9-9798-edfb45f24fc0")
-		)
-		(pin "5"
-			(uuid "7beb78ca-0896-55c9-9cc0-565eda06f31e")
-		)
-		(pin "3"
-			(uuid "ec0ac39d-3f4e-5908-aa0b-b9ae0c069261")
-		)
 		(pin "1"
-			(uuid "e054149a-2e00-51c6-8592-b733ff9435fc")
-		)
-		(pin "12"
-			(uuid "6f740d3a-0d42-5a74-9312-61fbed3fa046")
-		)
-		(pin "10"
-			(uuid "c86665ed-c744-5a66-a9dc-1c59f8793f80")
-		)
-		(pin "8"
-			(uuid "38e9be8e-49f5-5583-8791-bcdadb5ce2c2")
-		)
-		(pin "6"
-			(uuid "10bce256-9596-5754-bc1b-a64b7f56d2fd")
-		)
-		(pin "4"
-			(uuid "177427cc-8731-57a0-b6d2-ff4644024cf3")
+			(uuid "733fe6c3-6b72-5110-845c-513ed7ac8fd8")
 		)
 		(pin "2"
-			(uuid "14a87e7b-548f-57bf-92d3-79564c1593e5")
+			(uuid "63a92421-538a-5d6c-8d94-1e3682cc1e24")
+		)
+		(pin "3"
+			(uuid "49ff013d-b754-58b1-9252-551cb09cd28d")
+		)
+		(pin "4"
+			(uuid "23fae763-4e3d-5c4e-836d-6a5201b32c7c")
+		)
+		(pin "5"
+			(uuid "228cc217-66b8-5c02-ab77-23d69fcede82")
+		)
+		(pin "6"
+			(uuid "cad8542d-b76c-5af5-8af8-436481a80f51")
+		)
+		(pin "7"
+			(uuid "3a0aa3ec-9ed0-5597-8ac1-72f090ef7d51")
+		)
+		(pin "8"
+			(uuid "0c940f2d-a172-524b-a95c-7ba0e8546454")
+		)
+		(pin "9"
+			(uuid "d30ceed4-c754-5ba5-a562-a55d8539622d")
+		)
+		(pin "10"
+			(uuid "29e92da4-2b81-5fde-b16d-240936c558e7")
+		)
+		(pin "11"
+			(uuid "0ae65f4f-15fa-5652-935c-09c18e661696")
+		)
+		(pin "12"
+			(uuid "8f04fa01-2e2a-5155-a017-90a2b2d03df6")
 		)
 		(instances
 			(project "openring25"

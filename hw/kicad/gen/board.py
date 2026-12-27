@@ -25,7 +25,7 @@ import sys
 
 import footprint
 from sheet import LIB, Sheet, parse, read_netlist, sub
-from symbols import PMOD_PAD, SYMBOLS
+from symbols import SYMBOLS
 
 OUT = pathlib.Path(__file__).resolve().parent.parent
 PCF = OUT.parent / "pins.pcf"
@@ -78,14 +78,13 @@ def build() -> Sheet:
 
     # --- Connection to the iCESugar -------------------------------------------------------
     s.text("iCESugar PMOD2", 17.78, 15.24, 2.54)
-    s.text("P1 to P12 are Pmod pin numbers.\nThe number at the pin is the footprint pad.\n"
-           "They differ on purpose, see gen/symbols.py.", 17.78, 21.59)
+    s.text("Pin and pad numbers are Pmod pin numbers.\nOther 2x6 header footprints count differently.", 17.78, 21.59)
     s.place("PMOD_MODULE_2X6", "J1", 40.64, 53.34, "iCESugar PMOD2",
-            "Connector_PinHeader_2.54mm:PinHeader_2x06_P2.54mm_Horizontal")
+            f"{LIB}:{footprint.PMOD}")
     pmod = {1: "FOT_RX", 2: "FOT_STATUS", 3: "I2C_SDA", 4: "FOT_TX", 5: "GND", 6: "+3V3",
             7: "RX_TEST", 8: "I2C_SCL", 9: "SPARE", 10: "CLK_REF", 11: "GND", 12: "+3V3"}
     for n, net in pmod.items():
-        num = str(PMOD_PAD[n])
+        num = str(n)
         if net in RAILS:   # GND to the right, supply further out, so that the symbols do not touch
             s.power(net, "J1", num, 5.08 if net == "GND" else 12.7)
         else:
@@ -241,7 +240,7 @@ def check_pcf(s: Sheet, text: str) -> list[str]:
             errors.append(f"pins.pcf has a line that this check cannot read: {line}")
     net_of = {num: net for net, members in s.nets.items() for ref, num in members if ref == "J1"}
     for pmod, fpga in ICESUGAR_PMOD2.items():
-        net = net_of.get(str(PMOD_PAD[pmod]))
+        net = net_of.get(str(pmod))
         want = PCF_NAMES[net]
         if pcf.get(fpga) != want:
             errors.append(f"Pmod pin {pmod}, FPGA pin {fpga}: schematic has {net}, so pins.pcf needs {want}, "

@@ -1,5 +1,5 @@
 References,Quantity,Value,Footprint,Part number,Fitted,Requirement
-J1,1,iCESugar PMOD2,Connector_PinHeader_2.54mm:PinHeader_2x06_P2.54mm_Horizontal,,yes,
+J1,1,iCESugar PMOD2,or25:Pmod_2x06_Male_Horizontal,,yes,
 C1 C2 C4,3,10u,Capacitor_SMD:C_0805_2012Metric,,yes,"Ceramic X5R or X7R, 10 V or more"
 C14,1,100u,Capacitor_Tantalum_SMD:CP_EIA-6032-28_Kemet-C,,yes,"Tantalum, 10 V or more, ESR 0.1 to 0.6 ohm"
 L1 L2,2,1u,Inductor_SMD:L_0805_2012Metric,,yes,"1 uH, 100 mA or more, 0.6 to 1.0 ohm"

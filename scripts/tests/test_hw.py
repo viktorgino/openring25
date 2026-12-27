@@ -76,14 +76,19 @@ def test_netlist_check_accepts_the_design_and_reports_a_swap() -> None:
     assert len(board.check_netlist(s, _export(nets))) == 2
 
 
-def test_pmod_pads_follow_the_right_angle_header() -> None:
-    # Upper row is the odd pads, and Pmod pin 1 is at the pad 11 end. Pins 6 and 12 carry the supply.
-    assert symbols.PMOD_PAD[1] == 11 and symbols.PMOD_PAD[7] == 12
-    assert symbols.PMOD_PAD[6] == 1 and symbols.PMOD_PAD[12] == 2
-    assert sorted(symbols.PMOD_PAD.values()) == list(range(1, 13))
+def test_pmod_header_follows_the_pmod_specification() -> None:
+    pads = _pads(footprint.pmod_header())
+    assert set(pads) == {str(n) for n in range(1, 13)}
+    at = {int(n): p[0][:2] for n, p in pads.items()}
+    for n in range(1, 7):
+        assert at[n + 6] == (at[n][0] - 2.54, at[n][1])   # Pin 7 below pin 1, in the row at the board edge
+        assert n == 1 or at[n][1] == pytest.approx(at[n - 1][1] + 2.54)
+    # Looking at the pins of the module (from -x towards +x, top side up), pin 1 is on the left. On the top
+    # side with y down, that is the smallest y.
+    assert at[1][1] == min(y for _, y in at.values())
     s = board.build()
     for pmod, net in ((5, "GND"), (11, "GND"), (6, "+3V3"), (12, "+3V3")):
-        assert _net_of(s, "J1", str(symbols.PMOD_PAD[pmod])) == net
+        assert _net_of(s, "J1", str(pmod)) == net
 
 
 def test_transceiver_pins_follow_the_te_specification() -> None:
@@ -95,10 +100,10 @@ def test_transceiver_pins_follow_the_te_specification() -> None:
     assert {_net_of(s, "R8", "1"), _net_of(s, "R8", "2")} == {"+3V3_TX", "TX_GAIN"}
 
 
-def _pads() -> dict[str, list[tuple[float, float, float, float]]]:
-    """Pads of the generated transceiver footprint: name -> (x, y, copper diameter, hole diameter)."""
+def _pads(text: str | None = None) -> dict[str, list[tuple[float, float, float, float]]]:
+    """Pads of a generated footprint, by default the transceiver: name -> (x, y, copper diameter, hole diameter)."""
     pads: dict[str, list[tuple[float, float, float, float]]] = {}
-    for p in sheet.sub(sheet.parse(footprint.transceiver()), "pad"):
+    for p in sheet.sub(sheet.parse(text or footprint.transceiver()), "pad"):
         x, y = map(float, sheet.sub(p, "at")[0][1:3])
         size, drill = float(sheet.sub(p, "size")[0][1]), float(sheet.sub(p, "drill")[0][1])
         pads.setdefault(str(p[1]), []).append((x, y, size, drill))

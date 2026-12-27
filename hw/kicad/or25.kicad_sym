@@ -2039,7 +2039,7 @@
 				(hide yes)
 			)
 		)
-		(property "Description" "Pmod plug-in module, 2x6 right-angle pins. P1 to P12 are Pmod pin numbers."
+		(property "Description" "Pmod plug-in module, 2x6 right-angle pins, numbered as in the Pmod specification."
 			(at 0 0 0)
 			(effects
 				(font
@@ -2065,97 +2065,7 @@
 			(pin passive line
 				(at 13.97 15.24 180)
 				(length 2.54)
-				(name "FOT_RX:P1"
-					(effects
-						(font
-							(size 1.27 1.27)
-						)
-					)
-				)
-				(number "11"
-					(effects
-						(font
-							(size 1.27 1.27)
-						)
-					)
-				)
-			)
-			(pin passive line
-				(at 13.97 12.7 180)
-				(length 2.54)
-				(name "STATUS:P2"
-					(effects
-						(font
-							(size 1.27 1.27)
-						)
-					)
-				)
-				(number "9"
-					(effects
-						(font
-							(size 1.27 1.27)
-						)
-					)
-				)
-			)
-			(pin passive line
-				(at 13.97 10.16 180)
-				(length 2.54)
-				(name "SDA:P3"
-					(effects
-						(font
-							(size 1.27 1.27)
-						)
-					)
-				)
-				(number "7"
-					(effects
-						(font
-							(size 1.27 1.27)
-						)
-					)
-				)
-			)
-			(pin passive line
-				(at 13.97 7.62 180)
-				(length 2.54)
-				(name "FOT_TX:P4"
-					(effects
-						(font
-							(size 1.27 1.27)
-						)
-					)
-				)
-				(number "5"
-					(effects
-						(font
-							(size 1.27 1.27)
-						)
-					)
-				)
-			)
-			(pin passive line
-				(at 13.97 5.08 180)
-				(length 2.54)
-				(name "GND:P5"
-					(effects
-						(font
-							(size 1.27 1.27)
-						)
-					)
-				)
-				(number "3"
-					(effects
-						(font
-							(size 1.27 1.27)
-						)
-					)
-				)
-			)
-			(pin passive line
-				(at 13.97 2.54 180)
-				(length 2.54)
-				(name "3V3:P6"
+				(name "FOT_RX"
 					(effects
 						(font
 							(size 1.27 1.27)
@@ -2171,16 +2081,16 @@
 				)
 			)
 			(pin passive line
-				(at 13.97 -2.54 180)
+				(at 13.97 12.7 180)
 				(length 2.54)
-				(name "RX_TEST:P7"
+				(name "STATUS"
 					(effects
 						(font
 							(size 1.27 1.27)
 						)
 					)
 				)
-				(number "12"
+				(number "2"
 					(effects
 						(font
 							(size 1.27 1.27)
@@ -2189,16 +2099,16 @@
 				)
 			)
 			(pin passive line
-				(at 13.97 -5.08 180)
+				(at 13.97 10.16 180)
 				(length 2.54)
-				(name "SCL:P8"
+				(name "SDA"
 					(effects
 						(font
 							(size 1.27 1.27)
 						)
 					)
 				)
-				(number "10"
+				(number "3"
 					(effects
 						(font
 							(size 1.27 1.27)
@@ -2207,45 +2117,9 @@
 				)
 			)
 			(pin passive line
-				(at 13.97 -7.62 180)
+				(at 13.97 7.62 180)
 				(length 2.54)
-				(name "SPARE:P9"
-					(effects
-						(font
-							(size 1.27 1.27)
-						)
-					)
-				)
-				(number "8"
-					(effects
-						(font
-							(size 1.27 1.27)
-						)
-					)
-				)
-			)
-			(pin passive line
-				(at 13.97 -10.16 180)
-				(length 2.54)
-				(name "CLK_REF:P10"
-					(effects
-						(font
-							(size 1.27 1.27)
-						)
-					)
-				)
-				(number "6"
-					(effects
-						(font
-							(size 1.27 1.27)
-						)
-					)
-				)
-			)
-			(pin passive line
-				(at 13.97 -12.7 180)
-				(length 2.54)
-				(name "GND:P11"
+				(name "FOT_TX"
 					(effects
 						(font
 							(size 1.27 1.27)
@@ -2261,16 +2135,142 @@
 				)
 			)
 			(pin passive line
-				(at 13.97 -15.24 180)
+				(at 13.97 5.08 180)
 				(length 2.54)
-				(name "3V3:P12"
+				(name "GND"
 					(effects
 						(font
 							(size 1.27 1.27)
 						)
 					)
 				)
-				(number "2"
+				(number "5"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at 13.97 2.54 180)
+				(length 2.54)
+				(name "3V3"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "6"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at 13.97 -2.54 180)
+				(length 2.54)
+				(name "RX_TEST"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "7"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at 13.97 -5.08 180)
+				(length 2.54)
+				(name "SCL"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "8"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at 13.97 -7.62 180)
+				(length 2.54)
+				(name "SPARE"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "9"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at 13.97 -10.16 180)
+				(length 2.54)
+				(name "CLK_REF"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "10"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at 13.97 -12.7 180)
+				(length 2.54)
+				(name "GND"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "11"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at 13.97 -15.24 180)
+				(length 2.54)
+				(name "3V3"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "12"
 					(effects
 						(font
 							(size 1.27 1.27)

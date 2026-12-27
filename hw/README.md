@@ -10,9 +10,9 @@ Source IDs such as `OPHYAN` are listed in [specs/SOURCES.md](../specs/SOURCES.md
 | [pins.pcf](pins.pcf) | FPGA pinout |
 | [kicad/openring25.kicad_sch](kicad/openring25.kicad_sch) | Schematic, KiCad 9. Generated, do not edit. |
 | [kicad/bom.csv](kicad/bom.csv) | Parts list. Generated, do not edit. |
-| [kicad/or25.pretty](kicad/or25.pretty) | Transceiver footprint. Generated, do not edit. |
+| [kicad/or25.pretty](kicad/or25.pretty) | Footprints of the transceiver and the Pmod header. Generated, do not edit. |
 | [kicad/gen/board.py](kicad/gen/board.py) | The circuit. Change this, run it, and commit the result. |
-| [kicad/gen/footprint.py](kicad/gen/footprint.py) | The dimensions of the transceiver footprint |
+| [kicad/gen/footprint.py](kicad/gen/footprint.py) | The dimensions of these footprints |
 
 ## Status
 
@@ -48,7 +48,7 @@ Source IDs such as `OPHYAN` are listed in [specs/SOURCES.md](../specs/SOURCES.md
 
 - **Gain resistor R8 goes to the filtered transmitter supply**, as in `OPHYAN` Fig. 3-1 and `FOTREC` p. 24. 13.5 kOhm gives at least -9 dBm at SP2 (`TE108` p. 4 and 5). The resistor must stay between 13.5 and 33 kOhm (`AFBR` p. 3), so R8 is 13.7 kOhm 1%, whose lowest value is 13.56 kOhm.
 - **R5 keeps the light off** until the FPGA drives `fot_tx`. The FPGA's pull-ups give at most 128 uA before configuration, which makes 0.28 V across 2.2 kOhm. U4 reads anything below 0.8 V as low, so it holds the transmitter input low.
-- **U4 buffers the transmitter data.** The iCESugar has series resistors of unknown value on its PMOD signals. With 200 Ohm and 12 pF the edges would take about 5.3 ns, more than the 0.23 UI (4.7 ns at 48 kHz) that SP1 allows. U4 may delay rising and falling edges differently, and its data sheet gives no limit for that. SP1 allows 0.47 ns of average pulse width distortion, so this must be measured.
+- **U4 buffers the transmitter data.** The iCESugar has series resistors on its PMOD signals. Its schematic gives no value; on a photo of a v1.3 board they are marked 330, which is 33 Ohm. With 200 Ohm and 12 pF the edges would take about 5.3 ns, more than the 0.23 UI (4.7 ns at 48 kHz) that SP1 allows. U4 may delay rising and falling edges differently, and its data sheet gives no limit for that. SP1 allows 0.47 ns of average pulse width distortion, so this must be measured.
 - **U3 buffers the receiver data.** The receiver output may see at most 10 pF (`AFBR` p. 7), and the connector and wiring to the FPGA would exceed that.
 - **U5 is an unfitted option.** SP1 allows 92 ps RMS jitter at 48 kHz. By its data sheet limit (0.05 UI peak-to-peak, `ICE40UP` Table 4.22), the FPGA's PLL alone may use about 68 ps, if `fot_tx` is registered on `clk_fast`. On `clk_sys` it would be about 137 ps. The Si5351A adds to this. If a measurement shows too much jitter, U5 can retime the data with the clock straight from the Si5351A. If that clock stops, U5 can leave the light on, so it must not be used on a ring until that is solved.
 - **J2 allows a capture without an FPGA.** Connect ground to pin 2, the supply to pin 6, and a logic analyser to pin 1 (data) and pin 3 (`STATUS`). Then switch the supply on: 3.2 to 3.46 V, current limit 150 mA. The transmitter stays dark in this case. Never supply pin 6 while the board is plugged in.
@@ -109,12 +109,12 @@ The aim is to keep the transmitter's switching current and the digital noise out
 
 **Width**
 
-17. Keep the board within 20.3 mm (0.8 inch), centred on J1, as far out as a module or cable in PMOD3 reaches, because the I2S port is there (`PMOD` p. 3). The transceiver is up to 25.7 mm wide, so it has to sit beyond that. Measure the distance between PMOD2 and PMOD3 on the real iCESugar first.
+17. Keep the board within 20.3 mm (0.8 inch), centred on J1, as far out as a module or cable in PMOD3 reaches, because the I2S port is there (`PMOD` p. 3). The transceiver is up to 25.7 mm wide, so it has to sit beyond that. From photos, PMOD2 and PMOD3 are about 23 mm apart on v1.5 and only 18 mm on v1.3. Measure this on the real iCESugar first.
 
 **Before ordering boards**
 
 18. Print the footprint 1:1 and put a real transceiver on it.
-19. Pmod pin numbers and footprint pad numbers differ. The schematic already maps them for a right-angle header on the top side. Hold a 1:1 print against the iCESugar and check that pads 1 and 2 meet its 3.3 V pins.
+19. The pads of J1 carry the Pmod pin numbers, for a right-angle header on the top side. Hold a 1:1 print against the iCESugar and check that pads 6 and 12 meet its 3.3 V pins.
 
 ## Checks on the first board
 

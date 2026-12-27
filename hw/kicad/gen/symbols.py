@@ -22,18 +22,11 @@ def _rail(name):
                   (0, -2.54), (0, 2.794), power=True, show_names=False, show_numbers=False)
 
 
-# Pmod pin number -> pad of KiCad's PinHeader_2x06_P2.54mm_Horizontal on a plug-in module.
-# Pads 1, 3 ... 11 are the row further from the board edge, which bends into the upper row of
-# contacts. Pmod pins 1 to 6 are the upper row, and pin 1 is on the left when you look at the
-# module's pins, which is pad 11.
-PMOD_PAD = {n: 13 - 2 * n if n <= 6 else 2 * (13 - n) for n in range(1, 13)}
-
-
 def _pmod(names):
-    rows = [(str(PMOD_PAD[n]), f"{names[n]}:P{n}", "passive") for n in range(1, 7)] + [None] + \
-           [(str(PMOD_PAD[n]), f"{names[n]}:P{n}", "passive") for n in range(7, 13)]
+    rows = [(str(n), names[n], "passive") for n in range(1, 7)] + [None] + \
+           [(str(n), names[n], "passive") for n in range(7, 13)]
     return box("PMOD_MODULE_2X6", "J", right=rows, width=11.43,
-               description="Pmod plug-in module, 2x6 right-angle pins. P1 to P12 are Pmod pin numbers.")
+               description="Pmod plug-in module, 2x6 right-angle pins, numbered as in the Pmod specification.")
 
 
 SYMBOLS = [
