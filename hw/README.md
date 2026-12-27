@@ -15,6 +15,7 @@ Source IDs such as `OPHYAN` are listed in [specs/SOURCES.md](../specs/SOURCES.md
 | [kicad/gen/board.py](kicad/gen/board.py) | The circuit. Change this, run it, and commit the result. |
 | [kicad/gen/footprint.py](kicad/gen/footprint.py) | The dimensions of these footprints |
 | [kicad/gen/layout.py](kicad/gen/layout.py) | Positions of the parts, and the router |
+| [TEST_PLAN.md](TEST_PLAN.md) | Tests of the first boards, step by step |
 
 ## Status
 
@@ -128,18 +129,9 @@ The aim is to keep the transmitter's switching current and the digital noise out
 18. Print the footprint 1:1 and put a real transceiver on it.
 19. The pads of J1 carry the Pmod pin numbers, for a right-angle header on the top side. Hold a 1:1 print against the iCESugar and check that pads 6 and 12 meet its 3.3 V pins.
 
-## Checks on the first board
+## Testing the first boards
 
-Do these in order, before connecting to any ring.
-
-1. Load an empty design into the iCESugar's flash before the board is plugged in for the first time. Otherwise a stored demo may drive the PMOD2 pins.
-2. Measure the iCESugar's series resistors on `fot_rx`, `fot_tx` and `clk_ref`. Their value is not in its schematic.
-3. Check for shorts between supplies and ground, then measure all four supplies.
-4. Hold the iCESugar's S2 button, which keeps the FPGA unconfigured, and confirm that no light leaves the transmitter.
-5. Read the Si5351A over I2C, set its crystal load to 8 pF (register 183), set it up, and measure CLK0. Check what it outputs before setup, because its data sheet does not say.
-6. Loop the transmitter back to the receiver through at least 0.5 dB of loss. With less, the transmitter can overload the receiver.
-7. At TP1, measure edge times, pulse widths, average pulse width distortion and jitter against all SP1 limits in [specs/phy_layer.md](../specs/phy_layer.md) section 2.3, with and without the I2S outputs running.
-8. Change the Si5351A frequency in small steps while watching CLK0 for phase jumps.
+[TEST_PLAN.md](TEST_PLAN.md) leads from the bare board to a ring of two boards, with pass limits, and says how to load the FPGA. Do its steps in order. The Si5351A data sheet does not say what the chip outputs before it is set up, and nobody has measured the series resistors of the iCESugar yet, so the plan has a step for each.
 
 Transmitting on a real ring stays blocked until the ring capture in Phase 2 is done (see [plans/ORCHESTRATOR.md](../plans/ORCHESTRATOR.md)).
 

@@ -6,7 +6,8 @@ starts from a random placement. So the script takes the first of a few seeds tha
 plan of check_timing.py. Never change the frequencies here to get a pass.
 
 Usage: python3 scripts/build_fpga.py [--seeds N]
-Results: build/or25_tx0.asc and build/or25_tx1.asc, with the timing reports next to them
+Results: build/or25_tx0.bin and build/or25_tx1.bin for the flash of the iCESugar, with the timing
+reports next to them. hw/TEST_PLAN.md says how to load them.
 """
 
 from __future__ import annotations
@@ -34,6 +35,8 @@ def build(allow_tx: int, seeds: int, root: pathlib.Path) -> bool:
     subprocess.run(["yosys", "-q", "-l", f"{name}.yosys.log", "-p", script, *sources], cwd=root, check=True)
 
     report, bitstream = root / f"{name}.timing.json", root / f"{name}.asc"
+    image = root / f"{name}.bin"
+    image.unlink(missing_ok=True)  # one from an earlier run must not be loaded by mistake
     for seed in range(1, seeds + 1):
         report.unlink(missing_ok=True)
         bitstream.unlink(missing_ok=True)
@@ -52,6 +55,7 @@ def build(allow_tx: int, seeds: int, root: pathlib.Path) -> bool:
         if done.returncode and not problems:
             problems = [done.stderr.strip() or f"nextpnr-ice40 ended with {done.returncode}"]
         if not problems:
+            subprocess.run(["icepack", f"{name}.asc", f"{name}.bin"], cwd=root, check=True)
             cells = result.get("utilization", {}).get("ICESTORM_LC", {})
             print(f"ALLOW_TX={allow_tx}, seed {seed}: timing met, {cells.get('used')} of "
                   f"{cells.get('available')} logic cells")

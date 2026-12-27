@@ -4,7 +4,7 @@
 **Document ID:** `OR25-SPEC-BRU-001`  
 **Revision:** `1.0.0`  
 
-This document defines the program `or25_bringup` in `sw/tools`, which tests real boards and rings and writes a report.
+This document defines the program `or25_bringup` in `sw/tools`, which tests real boards and rings and writes a report. [hw/TEST_PLAN.md](../hw/TEST_PLAN.md) says when to run it with which boards.
 
 Everything here is `ORIGINAL` unless marked otherwise. Status labels are defined in [SOURCES.md](SOURCES.md).
 

@@ -48,7 +48,7 @@ The tests of the real clock loop in `sim/cocotb/test_top_tx.py` take about 10 mi
 python3 scripts/build_fpga.py  # yosys, nextpnr-ice40 and check_timing.py, without and with the transmitter
 ```
 
-Pass criteria: `build_fpga.py` ends with `0`. It takes the first of 5 placement seeds that passes `check_timing.py`. That script requires `clk_sys` to meet 49.152 MHz, `clk_fast` to meet 98.304 MHz, `clk_host` to meet 28.8 MHz (the internal oscillator at its upper limit), and paths between them to fit in the time between their closest edges.
+Pass criteria: `build_fpga.py` ends with `0`. It also writes the images for the flash, `build/or25_tx0.bin` and `build/or25_tx1.bin`. It takes the first of 5 placement seeds that passes `check_timing.py`. That script requires `clk_sys` to meet 49.152 MHz, `clk_fast` to meet 98.304 MHz, `clk_host` to meet 28.8 MHz (the internal oscillator at its upper limit), and paths between them to fit in the time between their closest edges.
 
 `hw/pins.pcf` must constrain the PLL input, for example `set_frequency clk_ref 24.576`. Without that line `nextpnr-ice40` checks `clk_fast` at only 49.152 MHz and still reports a pass.
 
