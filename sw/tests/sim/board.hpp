@@ -15,6 +15,7 @@
 #include "openring25/transport.hpp"
 
 class Vor25_top;
+class VerilatedContext;
 
 namespace sim {
 
@@ -74,7 +75,8 @@ public:
     /// SPI at the shortest times of specs/host_interface.md section 2.
     bool transfer(std::span<const std::uint8_t> out, std::span<std::uint8_t> in) override;
 
-    void run(double duration);
+    void run(double duration) { run_until(now_ + duration); }
+    void run_until(double time);
     [[nodiscard]] double now() const { return now_; }
     /// The clock of the host, which wraps around soon after the start.
     [[nodiscard]] std::uint32_t now_ms() const {
@@ -83,9 +85,13 @@ public:
 
     /// Light at the receiver: whole frames, 16 words of 64 UIs for each, again and again.
     void play(std::span<const std::uint64_t> uis, double frame_rate);
+    /// Light from another board. From now on that one runs along, at most the delay behind.
+    void listen_to(Board& source, double delay);
     /// The node gets its own light back after a delay.
-    void close_ring(double delay);
+    void close_ring(double delay) { listen_to(*this, delay); }
     void dark();
+    /// For this time the receiver gives the wrong level.
+    void disturb(double duration) { wrong_until_ = now_ + duration; }
 
     /// fot_tx was 1 at any time.
     [[nodiscard]] bool was_lit() const { return was_lit_; }
@@ -97,7 +103,7 @@ public:
     void clear_audio() { audio_.clear(); }
 
 private:
-    void run_until(double time);
+    void advance(double time);
     void evaluate();
     void follow_chip();
     void fast_edge();
@@ -105,6 +111,7 @@ private:
     [[nodiscard]] bool light_level();
     [[nodiscard]] bool has_light() const;
 
+    std::unique_ptr<VerilatedContext> context_;  // Verilator wants one for each board
     std::unique_ptr<Vor25_top> top_;
     double now_ = 0, host_next_ = kUs, fast_next_ = kNever, lock_ends_ = kNever, bus_free_ = 0;
     unsigned edges_ = 0;  // of the fast clock, since the reference started
@@ -112,10 +119,12 @@ private:
 
     std::vector<std::uint64_t> uis_;
     double light_begin_ = 0, ui_ = 0;
-    double loop_delay_ = 0;  // 0: no loop
-    std::deque<double> loop_edges_;
-    double loop_last_ = -kMs;
-    bool loop_level_ = false, tx_level_ = false;
+    Board* source_ = nullptr;  // sends to this one
+    Board* sink_ = nullptr;    // listens to this one
+    double delay_ = 0;         // from the source
+    std::deque<double> edges_ahead_;
+    double last_edge_ = -kMs, wrong_until_ = -1;
+    bool heard_level_ = false, tx_level_ = false;
 
     bool bclk_ = false, lrclk_ = false;
     int audio_bit_ = -1;

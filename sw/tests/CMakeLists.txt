@@ -74,7 +74,9 @@ endfunction()
 or25_test(test_receiver board_tx0 test_bus.cpp test_core.cpp test_receiver.cpp)
 or25_test(test_transmitter board_tx1 test_transmitter.cpp)
 or25_test(test_sniffer board_tx0 test_sniffer.cpp)
-target_link_libraries(test_sniffer PRIVATE openring25_sniffer)
+target_link_libraries(test_sniffer PRIVATE openring25_tools)
+or25_test(test_ring board_tx1 test_ring.cpp)
+target_link_libraries(test_ring PRIVATE openring25_tools)
 
 # Some parts of the standard library throw exceptions, which a microcontroller may not have
 add_test(NAME "the core needs no function that throws" COMMAND ${CMAKE_NM} -u $<TARGET_FILE:openring25>)
@@ -94,4 +96,13 @@ if(TARGET or25_sniff)
   add_test(NAME "or25_sniff refuses a file that is no SPI device" COMMAND or25_sniff -d /dev/null -)
   set_tests_properties("or25_sniff refuses a file that is no SPI device" PROPERTIES
     PASS_REGULAR_EXPRESSION "or25_sniff: /dev/null: Inappropriate ioctl")
+  add_test(NAME "or25_bringup explains itself" COMMAND or25_bringup --help)
+  add_test(NAME "or25_bringup does not send without a permit" COMMAND or25_bringup -m /dev/null)
+  set_tests_properties("or25_bringup does not send without a permit" PROPERTIES
+    PASS_REGULAR_EXPRESSION "needs --only-openring25")
+  add_test(NAME "or25_bringup refuses a second master" COMMAND or25_bringup --only-openring25 -m /dev/null -m /dev/zero)
+  set_tests_properties("or25_bringup refuses a second master" PROPERTIES PASS_REGULAR_EXPRESSION "only one master")
+  add_test(NAME "or25_bringup refuses a file that is no SPI device" COMMAND or25_bringup -t 2h -l /dev/null)
+  set_tests_properties("or25_bringup refuses a file that is no SPI device" PROPERTIES
+    PASS_REGULAR_EXPRESSION "or25_bringup: /dev/null: Inappropriate ioctl")
 endif()

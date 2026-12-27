@@ -91,11 +91,12 @@ struct Scratch {
 struct CoreCtrl {
     OR25_REGISTER(CoreCtrl, CORE_CTRL,
                   OR25_RESET(CORE_CTRL, RUN) | OR25_RESET(CORE_CTRL, ROLE) | OR25_RESET(CORE_CTRL, WAKE) |
-                      OR25_RESET(CORE_CTRL, MASTER_BD));
+                      OR25_RESET(CORE_CTRL, MASTER_BD) | OR25_RESET(CORE_CTRL, TEST_PATTERN));
     OR25_FIELD(CORE_CTRL, RUN, run, bool);
     OR25_FIELD(CORE_CTRL, ROLE, role, NodeRole);
     OR25_FIELD(CORE_CTRL, WAKE, wake, bool);
     OR25_FIELD(CORE_CTRL, MASTER_BD, master_bd);
+    OR25_FIELD(CORE_CTRL, TEST_PATTERN, test_pattern, bool);
 };
 struct CoreStatus {
     OR25_REGISTER(CoreStatus, CORE_STATUS, 0);
