@@ -2,7 +2,7 @@
 # OpenRing25 Gateware Module Contracts
 
 **Document ID:** `OR25-SPEC-GW-001`  
-**Revision:** `1.4.0`  
+**Revision:** `1.5.0`  
 
 This document defines the ports and the timing of each gateware module, so that tests and RTL can be written independently. What a module computes is defined by the other documents in `/specs` and by the reference model in `ref_model/or25_ref`. If this document and the model disagree, neither is right by default: stop and ask.
 
@@ -294,7 +294,7 @@ The buffer has one place for each position modulo 32. The receive side writes th
 | `forwarding` | out | 1 | The frame being sent is a received one, not a filler frame |
 | `tx_ui` | out | 1 | As in section 2.3 |
 
-- **Lag:** if UI $p$ comes in cycle $k$ on `pos_ui`, the cycle with `ui_cnt` $= p$ is cycle $k + g$. The module works for every lag $g$ from 3 to 27, also when it changes within a frame.
+- **Lag:** if UI $p$ comes in cycle $k$ on `pos_ui`, the cycle with `ui_cnt` $= p$ is cycle $k + g$. The module works for every lag $g$ from 3 to 27, also when it changes within a frame. With a phase error of 0 the lag is $7 - \text{target\_offset}$ modulo 1024, so 1015 gives the nominal lag of 16.
 - UI number $n$ of the sent frame is the result for the cycle with `ui_cnt = n`. Latency of `tx_ui`: at most 4.
 - A frame is forwarded if `locked` was 1 in every cycle from the one that delivered its UI 0 to the one with `ui_cnt = 0`. Otherwise a filler frame is sent. In both cases `prev_tx` is the last UI sent.
 - If `locked` goes to 0 while a frame is being forwarded, in or before the cycle with `ui_cnt = 1020`, the frame goes on with valid line code and arbitrary bits, and its parity bit is wrong for the bits sent. If `locked` goes to 0 later in the frame, the parity bit may be right or wrong.
@@ -498,6 +498,7 @@ SPI port to a simple register bus. Its shift registers run on `spi_sck`, everyth
 | `or25_sync_bits` | `WIDTH`; in `clk`, `d`; out `q` | Two registers for each bit. The bits are independent of each other. No reset; starts as 0. |
 | `or25_sync_pulse` | in `src_clk`, `src_rst`, `src_pulse`, `dst_clk`, `dst_rst`; out `dst_pulse` | One pulse of 1 cycle for each `src_pulse`, if these are at least 4 cycles of the slower clock apart. A reset on either side gives no pulse. |
 | `or25_sync_snapshot` | `WIDTH`; in `src_clk`, `src_rst`, `src_data`, `dst_clk`, `dst_rst`; out `dst_data` | `dst_data` always equals a value that `src_data` had in a single `src_clk` cycle, at most 1 µs before, in the order they had. It is 0 while `dst_rst` is set and until the first value has arrived. It goes on after a reset of one side alone, without a mixed value. |
+| `or25_sync_word` | `WIDTH`; in `src_clk`, `src_rst`, `src_valid`, `src_data`, `dst_clk`, `dst_rst`; out `dst_valid`, `dst_data` | `or25_sync_pulse` with a word. `dst_data` is the word of the pulse in the cycle with `dst_valid`, and any value otherwise. |
 
 ### 6.3 `or25_record_port`
 
@@ -536,3 +537,129 @@ The generated register block with flat ports, the interrupt, and the write lock.
 | `irq_n` | Registered, for the pin `hspi_irq_n` |
 
 - `IRQ_STATUS.capture_ready` and `control_ready` are made here from the levels. `capture_ready` is 0 while the level is 0.
+
+## 7. Clock Control, `rtl/clock`
+
+Function and model: `clocking_cdr.md` section 5.3 and `clock.py`. `clk` is `clk_host` unless marked otherwise, because `clk_sys` does not exist before the `Si5351A` runs.
+
+### 7.1 `or25_si5351`
+
+Sets up the `Si5351A` over I2C and keeps its frequency at the trim.
+
+**Source:** `ORIGINAL`
+
+| Port | Direction | Width | Meaning |
+| :--- | :---: | :---: | :--- |
+| `clk`, `rst` | in | 1 | |
+| `run_rate` | in | 1 | `ClockRate`: 0 for 44.1 kHz, 1 for 48 kHz |
+| `run_trim` | in | 17 | Signed trim. Values beyond the limit count as the limit. |
+| `scl_low`, `sda_low` | out | 1 each | 1 pulls the line low |
+| `scl_in`, `sda_in` | in | 1 each | Lines, not yet synchronised |
+| `ready` | out | 1 | The chip was set up for the present rate |
+| `fault` | out | 1 | Pulse: a transfer was not acknowledged, or a line stayed low |
+
+- **Start:** 9 clock pulses and a stop condition, in case the chip was left inside a transfer. Then `setup_writes` for the present rate and trim.
+- **New trim:** after set-up, each change of `run_trim` leads to a write of `feedback_registers`. If the trim changes during a transfer, the last value is written after it. A transfer never mixes two trims. The write begins at most 100 cycles after the change if the bus is idle.
+- **New rate:** `ready` goes to 0 and the whole set-up runs again.
+- **After a fault:** `ready` goes to 0, and the start is repeated after 2 to 20 ms, as often as needed.
+- Each register block of `setup_writes` is one transfer that begins at its first register. The clock on `scl` is at most 400 kHz at `clk` $= 28.8$ MHz, low for at least 1.3 µs and high for at least 0.6 µs, and data changes only while it is low. The other limits are those of the fast mode in the I2C specification.
+- If `scl_in` stays low while it is released, the module waits for it, and reports a fault after 1 to 10 ms.
+- `ready` goes to 1 after the last write of the set-up.
+
+### 7.2 `or25_phase_sum`
+
+On `clk_sys`. Sums the phase error for the loop.
+
+**Source:** `ORIGINAL`
+
+| Port | Direction | Width | Meaning |
+| :--- | :---: | :---: | :--- |
+| `clk`, `rst` | in | 1 | |
+| `locked` | in | 1 | From `or25_frame_lock` |
+| `phase_valid`, `phase_err` | in | 1, 10 | From `or25_pfd` |
+| `sum_valid`, `sum` | out | 1, 17 | Pulse with the signed sum of 128 results in a row. `sum` keeps its value until the next one. |
+
+- A cycle with `locked = 0` starts a new sum. Results in such a cycle do not count. Latency: at most 2.
+
+### 7.3 `or25_clock_loop`
+
+The loop filter. Model: `Or25ClockLoop`.
+
+**Source:** `ORIGINAL`
+
+| Port | Direction | Width | Meaning |
+| :--- | :---: | :---: | :--- |
+| `clk`, `rst` | in | 1 | |
+| `run_rate` | in | 1 | |
+| `run_manual`, `run_manual_trim` | in | 1, 17 | Model inputs of the same names |
+| `run_fast_kp`, `run_fast_ki`, `run_narrow_kp`, `run_narrow_ki` | in | 4 each | `LoopGains`. `kp` is at most 8. |
+| `locked` | in | 1 | Frame lock |
+| `sum_valid`, `sum` | in | 1, 17 | `err_sum` of the model |
+| `slip_valid`, `slip` | in | 1, 16 | `slip` of the model |
+| `trim` | out | 17 | |
+| `align` | out | 1 | Pulse for each step of the model with `align` |
+| `state` | out | 3 | `ClockLoopState` |
+
+- The model takes one step whenever `sum_valid` or `slip_valid` is set, or `locked` or `run_manual` changes, or `run_manual_trim` changes while `run_manual = 1`. `fast_updates`, `fast_limit` and `reacquire_limit` have the model's defaults.
+- Such events are at least 64 cycles apart, except that `sum_valid` and `slip_valid` may come together and then are one step. The outputs show the result at most 64 cycles after the event.
+- `rst` gives the state of a new model object.
+- A change of `run_rate` affects the next slip count only.
+
+## 8. Node Control, `rtl/node`
+
+On `clk_sys`.
+
+### 8.1 `or25_node_ctl`
+
+Decides what the transmitter does, `phy_layer.md` section 6.2.
+
+**Source:** `ORIGINAL`
+
+| Port or parameter | Direction | Width | Meaning |
+| :--- | :---: | :---: | :--- |
+| `ALLOW_TX` | parameter | | 0: `tx_mode` is the constant 0 |
+| `clk`, `rst` | in | 1 | |
+| `run_role` | in | 2 | 0 off, 1 bypass, 2 slave, 3 master |
+| `run_wake` | in | 1 | A slave sends although it gets no light |
+| `light` | in | 1 | From `fot_rx_status`, already synchronised |
+| `settled` | in | 1 | From `or25_pfd` |
+| `loop_ready` | in | 1 | The clock loop is in `FAST` or `TRACK` |
+| `ui_cnt` | in | 10 | |
+| `tx_mode` | out | 2 | `mode` of `or25_tx_io` |
+| `forward_en`, `master_en` | out | 1 each | `en` of `or25_forward` and of `or25_tx_frame` |
+
+| Role | State | `tx_mode` | Next state | Source |
+| :--- | :--- | :---: | :--- | :--- |
+| Off | Dark | 0 | | `ORIGINAL` |
+| Bypass | Dark while there is no light, else bypass | 0, 1 | | `ORIGINAL` |
+| Slave | Dark | 0 | Bypass with light. Forward with `run_wake`. | `phy_layer.md` section 6.2, `ORIGINAL` |
+| Slave | Bypass | 1 | Forward once `settled` and `loop_ready`, or with `run_wake`. Dark without light. | `phy_layer.md` section 6.2, `ORIGINAL` |
+| Slave | Forward | 2 | Dark without light, unless `run_wake`. Not back to bypass after a loss of lock. | `phy_layer.md` section 6.2, `ORIGINAL` |
+| Master | Send | 2 | | `phy_layer.md` section 6.1, `ORIGINAL` |
+
+- `light` counts as lost after 16 frames without it, and as present after 2 frames with it, so that single pulses of the status pin change nothing.
+- A change to `tx_mode = 2` happens at the start of a frame, so that the first thing sent is a whole frame. `forward_en` and `master_en` are never both 1, and both are 0 unless `tx_mode` is 2 or about to be 2 for the next frame.
+- A change away from `tx_mode = 2` may cut a frame. After any change of `run_role`, the state is that of the new role within 2 frames.
+- `tx_mode` is 0 while `rst = 1` and with `ALLOW_TX = 0`.
+
+### 8.2 `or25_master_source`
+
+What a TimingMaster puts into its frames: the payload that has gone round the ring, with the node's own audio slots, through `or25_tx_frame`.
+
+**Source:** `ORIGINAL`
+
+| Port | Direction | Width | Meaning |
+| :--- | :---: | :---: | :--- |
+| `clk`, `rst` | in | 1 | |
+| `en`, `ui_cnt` | in | 1, 10 | As for `or25_tx_frame` |
+| `run_bd` | in | 4 | Boundary descriptor to send on a closed ring. Values below 6 count as 4. |
+| `lock_stable` | in | 1 | From `or25_ring_monitor` |
+| `byte_req`, `byte_idx` | in | 1, 6 | From `or25_tx_frame` |
+| `rd_idx`, `rd_data` | out, in | 6, 8 | To an `or25_frame_buffer` of its own |
+| `ins_mask`, `ins_data` | in | 8 each | From `or25_slot_tx`, which gets `byte_req` and `byte_idx` as its request |
+| `pre_type`, `bd`, `status`, `byte_data` | out | 2, 4, 7, 8 | To `or25_tx_frame`, with the timing of section 2.4 |
+
+- Frames come in groups of 16. The first has `PRE_BLOCK`, the others `PRE_FRAME`. The count starts when `en` becomes 1.
+- `bd` is `run_bd` while `lock_stable = 1`, else 4 (`phy_layer.md` section 6.4). `status` is 0.
+- Bytes 1 to 60 come from the frame buffer, with the bits in `ins_mask` replaced by `ins_data`. The buffer gives 0 while it has nothing. Bytes 61 and 62 are 0: this gateware does not send on the control channel, because the check sum is `ASSUMED`.
+- **Not done yet:** the check that the received frames are the node's own, which `phy_layer.md` section 6.4 asks for before a valid boundary descriptor. The host must not set `run_bd` to 6 or more on a ring with another TimingMaster.

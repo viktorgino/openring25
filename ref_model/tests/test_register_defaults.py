@@ -10,8 +10,10 @@ import pytest
 
 from or25_ref.bmc import PreambleType, encode_preamble
 from or25_ref.cdr import FrameLockState, Or25FrameLockFsm, Or25QuadCdr
+from or25_ref.clock import Or25ClockLoop
 from or25_ref.control import ControlWireProfile, Or25BlockSyncFsm
 from or25_ref.frame import FrameWireProfile
+from or25_ref.pfd import Or25PhaseDetector
 from or25_ref.ring import LOCK_STABLE_FRAMES
 
 HEADER = pathlib.Path(__file__).parents[2] / "sw" / "include" / "openring25" / "regs.h"
@@ -48,6 +50,15 @@ EXPECTED = {
     "CRC_FORMAT__REFOUT": int(CRC.refout),
     "CRC_FORMAT__FIRST": ControlWireProfile().crc_first_byte,
     "CRC_FORMAT__LAST": ControlWireProfile().crc_last_byte,
+    "PHASE_LIMITS__TARGET_OFFSET": (7 - 16) % 1024,  # nominal lag of or25_forward
+    "PHASE_LIMITS__SETTLE_LIMIT": Or25PhaseDetector().settle_limit,
+    "SETTLE_FRAMES__SETTLE_FRAMES": Or25PhaseDetector().settle_frames,
+    "CLOCK_CTRL__RATE": int(Or25ClockLoop().rate),
+    "CLOCK_CTRL__TRACK": 0,
+    "CLOCK_CTRL__FAST_KP": Or25ClockLoop().fast.kp,
+    "CLOCK_CTRL__FAST_KI": Or25ClockLoop().fast.ki,
+    "CLOCK_CTRL__NARROW_KP": Or25ClockLoop().narrow.kp,
+    "CLOCK_CTRL__NARROW_KI": Or25ClockLoop().narrow.ki,
 }
 
 
@@ -62,7 +73,13 @@ def test_every_line_setting_is_compared() -> None:
 
 
 def test_nothing_starts_by_itself() -> None:
-    for name in ("CORE_CTRL__RUN", "CORE_CTRL__ROLE", "AUDIO_CTRL__TX_ENABLE", "IRQ_ENABLE__EVENTS"):
+    for name in (
+        "CORE_CTRL__RUN",
+        "CORE_CTRL__ROLE",
+        "CORE_CTRL__WAKE",
+        "AUDIO_CTRL__TX_ENABLE",
+        "IRQ_ENABLE__EVENTS",
+    ):
         assert RESET[name] == 0
 
 

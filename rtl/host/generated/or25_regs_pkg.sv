@@ -49,6 +49,18 @@ package or25_regs_pkg;
     } or25_regs__CORE_STATUS__bd__in_t;
 
     typedef struct packed {
+        logic [1:0] next;
+    } or25_regs__CORE_STATUS__tx_mode__in_t;
+
+    typedef struct packed {
+        logic next;
+    } or25_regs__CORE_STATUS__forwarding__in_t;
+
+    typedef struct packed {
+        logic next;
+    } or25_regs__CORE_STATUS__settled__in_t;
+
+    typedef struct packed {
         or25_regs__CORE_STATUS__pll_locked__in_t pll_locked;
         or25_regs__CORE_STATUS__light__in_t light;
         or25_regs__CORE_STATUS__tx_allowed__in_t tx_allowed;
@@ -59,6 +71,9 @@ package or25_regs_pkg;
         or25_regs__CORE_STATUS__block_locked__in_t block_locked;
         or25_regs__CORE_STATUS__bd_valid__in_t bd_valid;
         or25_regs__CORE_STATUS__bd__in_t bd;
+        or25_regs__CORE_STATUS__tx_mode__in_t tx_mode;
+        or25_regs__CORE_STATUS__forwarding__in_t forwarding;
+        or25_regs__CORE_STATUS__settled__in_t settled;
     } or25_regs__CORE_STATUS__in_t;
 
     typedef struct packed {
@@ -86,6 +101,10 @@ package or25_regs_pkg;
     } or25_regs__IRQ_STATUS__control_dropped__in_t;
 
     typedef struct packed {
+        logic hwset;
+    } or25_regs__IRQ_STATUS__clock_fault__in_t;
+
+    typedef struct packed {
         logic next;
     } or25_regs__IRQ_STATUS__capture_ready__in_t;
 
@@ -100,6 +119,7 @@ package or25_regs_pkg;
         or25_regs__IRQ_STATUS__pll_lost__in_t pll_lost;
         or25_regs__IRQ_STATUS__capture_dropped__in_t capture_dropped;
         or25_regs__IRQ_STATUS__control_dropped__in_t control_dropped;
+        or25_regs__IRQ_STATUS__clock_fault__in_t clock_fault;
         or25_regs__IRQ_STATUS__capture_ready__in_t capture_ready;
         or25_regs__IRQ_STATUS__control_ready__in_t control_ready;
     } or25_regs__IRQ_STATUS__in_t;
@@ -135,6 +155,24 @@ package or25_regs_pkg;
     typedef struct packed {
         or25_regs__CONTROL_DATA__word__in_t word;
     } or25_regs__CONTROL_DATA__in_t;
+
+    typedef struct packed {
+        logic [16:0] next;
+    } or25_regs__CLOCK_STATUS__trim__in_t;
+
+    typedef struct packed {
+        logic [2:0] next;
+    } or25_regs__CLOCK_STATUS__state__in_t;
+
+    typedef struct packed {
+        logic next;
+    } or25_regs__CLOCK_STATUS__ready__in_t;
+
+    typedef struct packed {
+        or25_regs__CLOCK_STATUS__trim__in_t trim;
+        or25_regs__CLOCK_STATUS__state__in_t state;
+        or25_regs__CLOCK_STATUS__ready__in_t ready;
+    } or25_regs__CLOCK_STATUS__in_t;
 
     typedef struct packed {
         logic incr;
@@ -182,6 +220,7 @@ package or25_regs_pkg;
         or25_regs__CAPTURE_DATA__in_t CAPTURE_DATA;
         or25_regs__CONTROL_LEVEL__in_t CONTROL_LEVEL;
         or25_regs__CONTROL_DATA__in_t CONTROL_DATA;
+        or25_regs__CLOCK_STATUS__in_t CLOCK_STATUS;
         or25_regs__LOCK_COUNT__in_t LOCK_COUNT;
         or25_regs__FRAME_ERRORS__in_t FRAME_ERRORS;
         or25_regs__BLOCK_COUNT__in_t BLOCK_COUNT;
@@ -196,8 +235,18 @@ package or25_regs_pkg;
     } or25_regs__CORE_CTRL__role__out_t;
 
     typedef struct packed {
+        logic value;
+    } or25_regs__CORE_CTRL__wake__out_t;
+
+    typedef struct packed {
+        logic [3:0] value;
+    } or25_regs__CORE_CTRL__master_bd__out_t;
+
+    typedef struct packed {
         or25_regs__CORE_CTRL__run__out_t run;
         or25_regs__CORE_CTRL__role__out_t role;
+        or25_regs__CORE_CTRL__wake__out_t wake;
+        or25_regs__CORE_CTRL__master_bd__out_t master_bd;
     } or25_regs__CORE_CTRL__out_t;
 
     typedef struct packed {
@@ -225,16 +274,21 @@ package or25_regs_pkg;
     } or25_regs__IRQ_STATUS__control_dropped__out_t;
 
     typedef struct packed {
+        logic value;
+    } or25_regs__IRQ_STATUS__clock_fault__out_t;
+
+    typedef struct packed {
         or25_regs__IRQ_STATUS__lock_gained__out_t lock_gained;
         or25_regs__IRQ_STATUS__lock_lost__out_t lock_lost;
         or25_regs__IRQ_STATUS__ring_changed__out_t ring_changed;
         or25_regs__IRQ_STATUS__pll_lost__out_t pll_lost;
         or25_regs__IRQ_STATUS__capture_dropped__out_t capture_dropped;
         or25_regs__IRQ_STATUS__control_dropped__out_t control_dropped;
+        or25_regs__IRQ_STATUS__clock_fault__out_t clock_fault;
     } or25_regs__IRQ_STATUS__out_t;
 
     typedef struct packed {
-        logic [5:0] value;
+        logic [6:0] value;
     } or25_regs__IRQ_ENABLE__events__out_t;
 
     typedef struct packed {
@@ -524,6 +578,68 @@ package or25_regs_pkg;
     } or25_regs__CRC_FORMAT__out_t;
 
     typedef struct packed {
+        logic value;
+    } or25_regs__CLOCK_CTRL__rate__out_t;
+
+    typedef struct packed {
+        logic value;
+    } or25_regs__CLOCK_CTRL__track__out_t;
+
+    typedef struct packed {
+        logic [3:0] value;
+    } or25_regs__CLOCK_CTRL__fast_kp__out_t;
+
+    typedef struct packed {
+        logic [3:0] value;
+    } or25_regs__CLOCK_CTRL__fast_ki__out_t;
+
+    typedef struct packed {
+        logic [3:0] value;
+    } or25_regs__CLOCK_CTRL__narrow_kp__out_t;
+
+    typedef struct packed {
+        logic [3:0] value;
+    } or25_regs__CLOCK_CTRL__narrow_ki__out_t;
+
+    typedef struct packed {
+        or25_regs__CLOCK_CTRL__rate__out_t rate;
+        or25_regs__CLOCK_CTRL__track__out_t track;
+        or25_regs__CLOCK_CTRL__fast_kp__out_t fast_kp;
+        or25_regs__CLOCK_CTRL__fast_ki__out_t fast_ki;
+        or25_regs__CLOCK_CTRL__narrow_kp__out_t narrow_kp;
+        or25_regs__CLOCK_CTRL__narrow_ki__out_t narrow_ki;
+    } or25_regs__CLOCK_CTRL__out_t;
+
+    typedef struct packed {
+        logic [16:0] value;
+    } or25_regs__CLOCK_TRIM__trim__out_t;
+
+    typedef struct packed {
+        or25_regs__CLOCK_TRIM__trim__out_t trim;
+    } or25_regs__CLOCK_TRIM__out_t;
+
+    typedef struct packed {
+        logic [9:0] value;
+    } or25_regs__PHASE_LIMITS__target_offset__out_t;
+
+    typedef struct packed {
+        logic [8:0] value;
+    } or25_regs__PHASE_LIMITS__settle_limit__out_t;
+
+    typedef struct packed {
+        or25_regs__PHASE_LIMITS__target_offset__out_t target_offset;
+        or25_regs__PHASE_LIMITS__settle_limit__out_t settle_limit;
+    } or25_regs__PHASE_LIMITS__out_t;
+
+    typedef struct packed {
+        logic [11:0] value;
+    } or25_regs__SETTLE_FRAMES__settle_frames__out_t;
+
+    typedef struct packed {
+        or25_regs__SETTLE_FRAMES__settle_frames__out_t settle_frames;
+    } or25_regs__SETTLE_FRAMES__out_t;
+
+    typedef struct packed {
         logic [15:0] value;
     } or25_regs__LOCK_COUNT__low__out_t;
 
@@ -578,6 +694,10 @@ package or25_regs_pkg;
         or25_regs__STABLE_LIMIT__out_t STABLE_LIMIT;
         or25_regs__CRC_POLY__out_t CRC_POLY;
         or25_regs__CRC_FORMAT__out_t CRC_FORMAT;
+        or25_regs__CLOCK_CTRL__out_t CLOCK_CTRL;
+        or25_regs__CLOCK_TRIM__out_t CLOCK_TRIM;
+        or25_regs__PHASE_LIMITS__out_t PHASE_LIMITS;
+        or25_regs__SETTLE_FRAMES__out_t SETTLE_FRAMES;
         or25_regs__LOCK_COUNT__out_t LOCK_COUNT;
         or25_regs__FRAME_ERRORS__out_t FRAME_ERRORS;
         or25_regs__BLOCK_COUNT__out_t BLOCK_COUNT;
@@ -596,4 +716,12 @@ package or25_regs_pkg;
         or25_regs__frame_state_e__tentative_lock = 'h2,
         or25_regs__frame_state_e__locked = 'h3
     } or25_regs__frame_state_e_e;
+
+    typedef enum logic [2:0] {
+        or25_regs__clock_state_e__manual = 'h0,
+        or25_regs__clock_state_e__hold = 'h1,
+        or25_regs__clock_state_e__measure = 'h2,
+        or25_regs__clock_state_e__fast = 'h3,
+        or25_regs__clock_state_e__track = 'h4
+    } or25_regs__clock_state_e_e;
 endpackage

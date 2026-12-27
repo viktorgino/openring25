@@ -20,6 +20,14 @@ addrmap or25_regs {
         master   = 3 { desc = "Give the ring its clock and frames"; };
     };
 
+    enum clock_state_e {
+        manual  = 0 { desc = "The trim comes from CLOCK_TRIM"; };
+        hold    = 1 { desc = "No frame lock, the trim stays"; };
+        measure = 2 { desc = "Measuring the frequency offset"; };
+        fast    = 3 { desc = "Wide loop"; };
+        track   = 4 { desc = "Narrow loop"; };
+    };
+
     enum frame_state_e {
         unlocked       = 0 { desc = "No frame lock"; };
         hunt           = 1 { desc = "Looking for preambles"; };
@@ -50,6 +58,8 @@ addrmap or25_regs {
     reg {
         field { desc = "0 holds the ring side in reset and allows changes to the line format"; } run[0:0] = 0;
         field { desc = "Role of the node"; encode = node_role_e; } role[5:4] = 0;
+        field { desc = "A slave sends although it gets no light"; } wake[6:6] = 0;
+        field { desc = "Boundary descriptor a master sends on a closed ring. Below 6: ring not closed."; } master_bd[11:8] = 4'd4;
     } CORE_CTRL @ 0x010;
 
     reg {
@@ -65,6 +75,9 @@ addrmap or25_regs {
         field { desc = "or25_block_sync: control blocks are being received"; } block_locked[9:9];
         field { desc = "bd is known"; } bd_valid[10:10];
         field { desc = "Boundary descriptor of the last good frame"; } bd[15:12];
+        field { desc = "What the transmitter does: 0 dark, 1 bypass, 2 frames"; } tx_mode[17:16];
+        field { desc = "or25_forward: sending received frames, not filler frames"; } forwarding[18:18];
+        field { desc = "or25_pfd: the local clock follows the ring"; } settled[19:19];
     } CORE_STATUS @ 0x014;
 
     // Events in bits 0 to 15, conditions in bits 16 to 31
@@ -83,6 +96,8 @@ addrmap or25_regs {
         capture_dropped->desc = "A capture record did not fit";
         event_f control_dropped[5:5] = 0;
         control_dropped->desc = "A control record did not fit";
+        event_f clock_fault[6:6] = 0;
+        clock_fault->desc = "The clock chip did not answer";
         condition_f capture_ready[16:16];
         capture_ready->desc = "CAPTURE_LEVEL is at least CAPTURE_CTRL.threshold";
         condition_f control_ready[17:17];
@@ -90,7 +105,7 @@ addrmap or25_regs {
     } IRQ_STATUS @ 0x018;
 
     reg {
-        field { desc = "Bits of IRQ_STATUS 0 to 5 that pull hspi_irq_n low"; } events[5:0] = 0;
+        field { desc = "Bits of IRQ_STATUS 0 to 6 that pull hspi_irq_n low"; } events[6:0] = 0;
         field { desc = "Bits of IRQ_STATUS 16 and 17 that pull hspi_irq_n low"; } conditions[17:16] = 0;
     } IRQ_ENABLE @ 0x01C;
 
@@ -199,6 +214,37 @@ addrmap or25_regs {
         field { desc = "Last covered byte of the block, 0 to 25. ASSUMED."; } last[27:23] = 5'd25;
     } CRC_FORMAT @ 0x078;
 
+    // --- Clock, or25_si5351, or25_clock_loop and or25_pfd ------------------------------------
+    reg {
+        field { desc = "0: 44.1 kHz. 1: 48 kHz. A change sets up the clock chip again."; } rate[0:0] = 0;
+        field { desc = "0: the trim is CLOCK_TRIM. 1: follow the ring."; } track[1:1] = 0;
+        field { desc = "Wide loop: 2^kp counts of trim per UI, at most 8"; } fast_kp[7:4] = 4'd7;
+        field { desc = "Wide loop: 2^(ki - 8) counts of trim per UI and update"; } fast_ki[11:8] = 4'd10;
+        field { desc = "Narrow loop, as fast_kp"; } narrow_kp[15:12] = 4'd6;
+        field { desc = "Narrow loop, as fast_ki"; } narrow_ki[19:16] = 4'd5;
+    } CLOCK_CTRL @ 0x080;
+
+    reg {
+        field { desc = "Signed, about 0.03 ppm per count, at most 60000 either way"; } trim[16:0] = 0;
+    } CLOCK_TRIM @ 0x084;
+
+    reg {
+        default sw = r;
+        default hw = w;
+        field { desc = "Trim in use, signed. Shows the frequency of the ring in state track."; } trim[16:0];
+        field { desc = "State of the loop"; encode = clock_state_e; } state[22:20];
+        field { desc = "The clock chip is set up"; } ready[24:24];
+    } CLOCK_STATUS @ 0x088;
+
+    reg {
+        field { desc = "or25_pfd cfg_target_offset: 7 minus the lag of or25_forward, modulo 1024"; } target_offset[9:0] = 10'd1015;
+        field { desc = "or25_pfd cfg_settle_limit: 1 to 511 UIs"; } settle_limit[20:12] = 9'd4;
+    } PHASE_LIMITS @ 0x08C;
+
+    reg {
+        field { desc = "or25_pfd cfg_settle_frames: 1 to 4095"; } settle_frames[11:0] = 12'd480;
+    } SETTLE_FRAMES @ 0x090;
+
     // --- Counters. They wrap around and keep their value while run = 0. ----------------------
     reg two_counters_f {
         default sw = r;
@@ -231,6 +277,9 @@ addrmap or25_regs {
     LOCK_LIMITS.k_miss->swwel = CORE_CTRL.run;
     LOCK_LIMITS.los_timeout->swwel = CORE_CTRL.run;
     STABLE_LIMIT.n_stable->swwel = CORE_CTRL.run;
+    PHASE_LIMITS.target_offset->swwel = CORE_CTRL.run;
+    PHASE_LIMITS.settle_limit->swwel = CORE_CTRL.run;
+    SETTLE_FRAMES.settle_frames->swwel = CORE_CTRL.run;
     CRC_POLY.poly->swwel = CORE_CTRL.run;
     CRC_POLY.init->swwel = CORE_CTRL.run;
     CRC_FORMAT.xorout->swwel = CORE_CTRL.run;

@@ -30,6 +30,14 @@ from .cdr import (
     Or25QuadCdr,
     synthesize_quad_oversampled_stream,
 )
+from .clock import (
+    ClockLoopState,
+    ClockRate,
+    LoopGains,
+    Or25ClockLoop,
+    feedback_registers,
+    setup_writes,
+)
 from .control import (
     ADDRESS_MAP,
     ASSUMED_WIRE_PROFILE,
@@ -155,4 +163,10 @@ __all__ = [
     "slip_to_ppm",
     "synthesize_quad_oversampled_stream",
     "wrap_phase",
+    "ClockLoopState",
+    "ClockRate",
+    "LoopGains",
+    "Or25ClockLoop",
+    "feedback_registers",
+    "setup_writes",
 ]

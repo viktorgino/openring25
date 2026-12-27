@@ -96,6 +96,11 @@ module or25_regs (
         logic STABLE_LIMIT;
         logic CRC_POLY;
         logic CRC_FORMAT;
+        logic CLOCK_CTRL;
+        logic CLOCK_TRIM;
+        logic CLOCK_STATUS;
+        logic PHASE_LIMITS;
+        logic SETTLE_FRAMES;
         logic LOCK_COUNT;
         logic FRAME_ERRORS;
         logic BLOCK_COUNT;
@@ -138,6 +143,11 @@ module or25_regs (
         decoded_reg_strb.STABLE_LIMIT = cpuif_req_masked & (cpuif_addr == 8'h70);
         decoded_reg_strb.CRC_POLY = cpuif_req_masked & (cpuif_addr == 8'h74);
         decoded_reg_strb.CRC_FORMAT = cpuif_req_masked & (cpuif_addr == 8'h78);
+        decoded_reg_strb.CLOCK_CTRL = cpuif_req_masked & (cpuif_addr == 8'h80);
+        decoded_reg_strb.CLOCK_TRIM = cpuif_req_masked & (cpuif_addr == 8'h84);
+        decoded_reg_strb.CLOCK_STATUS = cpuif_req_masked & (cpuif_addr == 8'h88) & !cpuif_req_is_wr;
+        decoded_reg_strb.PHASE_LIMITS = cpuif_req_masked & (cpuif_addr == 8'h8c);
+        decoded_reg_strb.SETTLE_FRAMES = cpuif_req_masked & (cpuif_addr == 8'h90);
         decoded_reg_strb.LOCK_COUNT = cpuif_req_masked & (cpuif_addr == 8'hc0) & !cpuif_req_is_wr;
         decoded_reg_strb.FRAME_ERRORS = cpuif_req_masked & (cpuif_addr == 8'hc4) & !cpuif_req_is_wr;
         decoded_reg_strb.BLOCK_COUNT = cpuif_req_masked & (cpuif_addr == 8'hc8) & !cpuif_req_is_wr;
@@ -170,6 +180,14 @@ module or25_regs (
                 logic [1:0] next;
                 logic load_next;
             } role;
+            struct packed {
+                logic next;
+                logic load_next;
+            } wake;
+            struct packed {
+                logic [3:0] next;
+                logic load_next;
+            } master_bd;
         } CORE_CTRL;
         struct packed {
             struct packed {
@@ -196,10 +214,14 @@ module or25_regs (
                 logic next;
                 logic load_next;
             } control_dropped;
+            struct packed {
+                logic next;
+                logic load_next;
+            } clock_fault;
         } IRQ_STATUS;
         struct packed {
             struct packed {
-                logic [5:0] next;
+                logic [6:0] next;
                 logic load_next;
             } events;
             struct packed {
@@ -421,6 +443,54 @@ module or25_regs (
         } CRC_FORMAT;
         struct packed {
             struct packed {
+                logic next;
+                logic load_next;
+            } rate;
+            struct packed {
+                logic next;
+                logic load_next;
+            } track;
+            struct packed {
+                logic [3:0] next;
+                logic load_next;
+            } fast_kp;
+            struct packed {
+                logic [3:0] next;
+                logic load_next;
+            } fast_ki;
+            struct packed {
+                logic [3:0] next;
+                logic load_next;
+            } narrow_kp;
+            struct packed {
+                logic [3:0] next;
+                logic load_next;
+            } narrow_ki;
+        } CLOCK_CTRL;
+        struct packed {
+            struct packed {
+                logic [16:0] next;
+                logic load_next;
+            } trim;
+        } CLOCK_TRIM;
+        struct packed {
+            struct packed {
+                logic [9:0] next;
+                logic load_next;
+            } target_offset;
+            struct packed {
+                logic [8:0] next;
+                logic load_next;
+            } settle_limit;
+        } PHASE_LIMITS;
+        struct packed {
+            struct packed {
+                logic [11:0] next;
+                logic load_next;
+            } settle_frames;
+        } SETTLE_FRAMES;
+        struct packed {
+            struct packed {
                 logic [15:0] next;
                 logic load_next;
                 logic incrthreshold;
@@ -477,6 +547,12 @@ module or25_regs (
             struct packed {
                 logic [1:0] value;
             } role;
+            struct packed {
+                logic value;
+            } wake;
+            struct packed {
+                logic [3:0] value;
+            } master_bd;
         } CORE_CTRL;
         struct packed {
             struct packed {
@@ -497,10 +573,13 @@ module or25_regs (
             struct packed {
                 logic value;
             } control_dropped;
+            struct packed {
+                logic value;
+            } clock_fault;
         } IRQ_STATUS;
         struct packed {
             struct packed {
-                logic [5:0] value;
+                logic [6:0] value;
             } events;
             struct packed {
                 logic [1:0] value;
@@ -675,6 +754,44 @@ module or25_regs (
         } CRC_FORMAT;
         struct packed {
             struct packed {
+                logic value;
+            } rate;
+            struct packed {
+                logic value;
+            } track;
+            struct packed {
+                logic [3:0] value;
+            } fast_kp;
+            struct packed {
+                logic [3:0] value;
+            } fast_ki;
+            struct packed {
+                logic [3:0] value;
+            } narrow_kp;
+            struct packed {
+                logic [3:0] value;
+            } narrow_ki;
+        } CLOCK_CTRL;
+        struct packed {
+            struct packed {
+                logic [16:0] value;
+            } trim;
+        } CLOCK_TRIM;
+        struct packed {
+            struct packed {
+                logic [9:0] value;
+            } target_offset;
+            struct packed {
+                logic [8:0] value;
+            } settle_limit;
+        } PHASE_LIMITS;
+        struct packed {
+            struct packed {
+                logic [11:0] value;
+            } settle_frames;
+        } SETTLE_FRAMES;
+        struct packed {
+            struct packed {
                 logic [15:0] value;
             } low;
             struct packed {
@@ -768,6 +885,52 @@ module or25_regs (
         end
     end
     assign hwif_out.CORE_CTRL.role.value = field_storage.CORE_CTRL.role.value;
+    // Field: or25_regs.CORE_CTRL.wake
+    always_comb begin
+        automatic logic [0:0] next_c;
+        automatic logic load_next_c;
+        next_c = field_storage.CORE_CTRL.wake.value;
+        load_next_c = '0;
+        if(decoded_reg_strb.CORE_CTRL && decoded_req_is_wr) begin // SW write
+            next_c = (field_storage.CORE_CTRL.wake.value & ~decoded_wr_biten[6:6]) | (decoded_wr_data[6:6] & decoded_wr_biten[6:6]);
+            load_next_c = '1;
+        end
+        field_combo.CORE_CTRL.wake.next = next_c;
+        field_combo.CORE_CTRL.wake.load_next = load_next_c;
+    end
+    always_ff @(posedge clk) begin
+        if(rst) begin
+            field_storage.CORE_CTRL.wake.value <= 1'h0;
+        end else begin
+            if(field_combo.CORE_CTRL.wake.load_next) begin
+                field_storage.CORE_CTRL.wake.value <= field_combo.CORE_CTRL.wake.next;
+            end
+        end
+    end
+    assign hwif_out.CORE_CTRL.wake.value = field_storage.CORE_CTRL.wake.value;
+    // Field: or25_regs.CORE_CTRL.master_bd
+    always_comb begin
+        automatic logic [3:0] next_c;
+        automatic logic load_next_c;
+        next_c = field_storage.CORE_CTRL.master_bd.value;
+        load_next_c = '0;
+        if(decoded_reg_strb.CORE_CTRL && decoded_req_is_wr) begin // SW write
+            next_c = (field_storage.CORE_CTRL.master_bd.value & ~decoded_wr_biten[11:8]) | (decoded_wr_data[11:8] & decoded_wr_biten[11:8]);
+            load_next_c = '1;
+        end
+        field_combo.CORE_CTRL.master_bd.next = next_c;
+        field_combo.CORE_CTRL.master_bd.load_next = load_next_c;
+    end
+    always_ff @(posedge clk) begin
+        if(rst) begin
+            field_storage.CORE_CTRL.master_bd.value <= 4'h4;
+        end else begin
+            if(field_combo.CORE_CTRL.master_bd.load_next) begin
+                field_storage.CORE_CTRL.master_bd.value <= field_combo.CORE_CTRL.master_bd.next;
+            end
+        end
+    end
+    assign hwif_out.CORE_CTRL.master_bd.value = field_storage.CORE_CTRL.master_bd.value;
     // Field: or25_regs.IRQ_STATUS.lock_gained
     always_comb begin
         automatic logic [0:0] next_c;
@@ -924,14 +1087,40 @@ module or25_regs (
         end
     end
     assign hwif_out.IRQ_STATUS.control_dropped.value = field_storage.IRQ_STATUS.control_dropped.value;
+    // Field: or25_regs.IRQ_STATUS.clock_fault
+    always_comb begin
+        automatic logic [0:0] next_c;
+        automatic logic load_next_c;
+        next_c = field_storage.IRQ_STATUS.clock_fault.value;
+        load_next_c = '0;
+        if(decoded_reg_strb.IRQ_STATUS && decoded_req_is_wr) begin // SW write 1 clear
+            next_c = field_storage.IRQ_STATUS.clock_fault.value & ~(decoded_wr_data[6:6] & decoded_wr_biten[6:6]);
+            load_next_c = '1;
+        end else if(hwif_in.IRQ_STATUS.clock_fault.hwset) begin // HW Set
+            next_c = '1;
+            load_next_c = '1;
+        end
+        field_combo.IRQ_STATUS.clock_fault.next = next_c;
+        field_combo.IRQ_STATUS.clock_fault.load_next = load_next_c;
+    end
+    always_ff @(posedge clk) begin
+        if(rst) begin
+            field_storage.IRQ_STATUS.clock_fault.value <= 1'h0;
+        end else begin
+            if(field_combo.IRQ_STATUS.clock_fault.load_next) begin
+                field_storage.IRQ_STATUS.clock_fault.value <= field_combo.IRQ_STATUS.clock_fault.next;
+            end
+        end
+    end
+    assign hwif_out.IRQ_STATUS.clock_fault.value = field_storage.IRQ_STATUS.clock_fault.value;
     // Field: or25_regs.IRQ_ENABLE.events
     always_comb begin
-        automatic logic [5:0] next_c;
+        automatic logic [6:0] next_c;
         automatic logic load_next_c;
         next_c = field_storage.IRQ_ENABLE.events.value;
         load_next_c = '0;
         if(decoded_reg_strb.IRQ_ENABLE && decoded_req_is_wr) begin // SW write
-            next_c = (field_storage.IRQ_ENABLE.events.value & ~decoded_wr_biten[5:0]) | (decoded_wr_data[5:0] & decoded_wr_biten[5:0]);
+            next_c = (field_storage.IRQ_ENABLE.events.value & ~decoded_wr_biten[6:0]) | (decoded_wr_data[6:0] & decoded_wr_biten[6:0]);
             load_next_c = '1;
         end
         field_combo.IRQ_ENABLE.events.next = next_c;
@@ -939,7 +1128,7 @@ module or25_regs (
     end
     always_ff @(posedge clk) begin
         if(rst) begin
-            field_storage.IRQ_ENABLE.events.value <= 6'h0;
+            field_storage.IRQ_ENABLE.events.value <= 7'h0;
         end else begin
             if(field_combo.IRQ_ENABLE.events.load_next) begin
                 field_storage.IRQ_ENABLE.events.value <= field_combo.IRQ_ENABLE.events.next;
@@ -2005,6 +2194,236 @@ module or25_regs (
         end
     end
     assign hwif_out.CRC_FORMAT.last.value = field_storage.CRC_FORMAT.last.value;
+    // Field: or25_regs.CLOCK_CTRL.rate
+    always_comb begin
+        automatic logic [0:0] next_c;
+        automatic logic load_next_c;
+        next_c = field_storage.CLOCK_CTRL.rate.value;
+        load_next_c = '0;
+        if(decoded_reg_strb.CLOCK_CTRL && decoded_req_is_wr) begin // SW write
+            next_c = (field_storage.CLOCK_CTRL.rate.value & ~decoded_wr_biten[0:0]) | (decoded_wr_data[0:0] & decoded_wr_biten[0:0]);
+            load_next_c = '1;
+        end
+        field_combo.CLOCK_CTRL.rate.next = next_c;
+        field_combo.CLOCK_CTRL.rate.load_next = load_next_c;
+    end
+    always_ff @(posedge clk) begin
+        if(rst) begin
+            field_storage.CLOCK_CTRL.rate.value <= 1'h0;
+        end else begin
+            if(field_combo.CLOCK_CTRL.rate.load_next) begin
+                field_storage.CLOCK_CTRL.rate.value <= field_combo.CLOCK_CTRL.rate.next;
+            end
+        end
+    end
+    assign hwif_out.CLOCK_CTRL.rate.value = field_storage.CLOCK_CTRL.rate.value;
+    // Field: or25_regs.CLOCK_CTRL.track
+    always_comb begin
+        automatic logic [0:0] next_c;
+        automatic logic load_next_c;
+        next_c = field_storage.CLOCK_CTRL.track.value;
+        load_next_c = '0;
+        if(decoded_reg_strb.CLOCK_CTRL && decoded_req_is_wr) begin // SW write
+            next_c = (field_storage.CLOCK_CTRL.track.value & ~decoded_wr_biten[1:1]) | (decoded_wr_data[1:1] & decoded_wr_biten[1:1]);
+            load_next_c = '1;
+        end
+        field_combo.CLOCK_CTRL.track.next = next_c;
+        field_combo.CLOCK_CTRL.track.load_next = load_next_c;
+    end
+    always_ff @(posedge clk) begin
+        if(rst) begin
+            field_storage.CLOCK_CTRL.track.value <= 1'h0;
+        end else begin
+            if(field_combo.CLOCK_CTRL.track.load_next) begin
+                field_storage.CLOCK_CTRL.track.value <= field_combo.CLOCK_CTRL.track.next;
+            end
+        end
+    end
+    assign hwif_out.CLOCK_CTRL.track.value = field_storage.CLOCK_CTRL.track.value;
+    // Field: or25_regs.CLOCK_CTRL.fast_kp
+    always_comb begin
+        automatic logic [3:0] next_c;
+        automatic logic load_next_c;
+        next_c = field_storage.CLOCK_CTRL.fast_kp.value;
+        load_next_c = '0;
+        if(decoded_reg_strb.CLOCK_CTRL && decoded_req_is_wr) begin // SW write
+            next_c = (field_storage.CLOCK_CTRL.fast_kp.value & ~decoded_wr_biten[7:4]) | (decoded_wr_data[7:4] & decoded_wr_biten[7:4]);
+            load_next_c = '1;
+        end
+        field_combo.CLOCK_CTRL.fast_kp.next = next_c;
+        field_combo.CLOCK_CTRL.fast_kp.load_next = load_next_c;
+    end
+    always_ff @(posedge clk) begin
+        if(rst) begin
+            field_storage.CLOCK_CTRL.fast_kp.value <= 4'h7;
+        end else begin
+            if(field_combo.CLOCK_CTRL.fast_kp.load_next) begin
+                field_storage.CLOCK_CTRL.fast_kp.value <= field_combo.CLOCK_CTRL.fast_kp.next;
+            end
+        end
+    end
+    assign hwif_out.CLOCK_CTRL.fast_kp.value = field_storage.CLOCK_CTRL.fast_kp.value;
+    // Field: or25_regs.CLOCK_CTRL.fast_ki
+    always_comb begin
+        automatic logic [3:0] next_c;
+        automatic logic load_next_c;
+        next_c = field_storage.CLOCK_CTRL.fast_ki.value;
+        load_next_c = '0;
+        if(decoded_reg_strb.CLOCK_CTRL && decoded_req_is_wr) begin // SW write
+            next_c = (field_storage.CLOCK_CTRL.fast_ki.value & ~decoded_wr_biten[11:8]) | (decoded_wr_data[11:8] & decoded_wr_biten[11:8]);
+            load_next_c = '1;
+        end
+        field_combo.CLOCK_CTRL.fast_ki.next = next_c;
+        field_combo.CLOCK_CTRL.fast_ki.load_next = load_next_c;
+    end
+    always_ff @(posedge clk) begin
+        if(rst) begin
+            field_storage.CLOCK_CTRL.fast_ki.value <= 4'ha;
+        end else begin
+            if(field_combo.CLOCK_CTRL.fast_ki.load_next) begin
+                field_storage.CLOCK_CTRL.fast_ki.value <= field_combo.CLOCK_CTRL.fast_ki.next;
+            end
+        end
+    end
+    assign hwif_out.CLOCK_CTRL.fast_ki.value = field_storage.CLOCK_CTRL.fast_ki.value;
+    // Field: or25_regs.CLOCK_CTRL.narrow_kp
+    always_comb begin
+        automatic logic [3:0] next_c;
+        automatic logic load_next_c;
+        next_c = field_storage.CLOCK_CTRL.narrow_kp.value;
+        load_next_c = '0;
+        if(decoded_reg_strb.CLOCK_CTRL && decoded_req_is_wr) begin // SW write
+            next_c = (field_storage.CLOCK_CTRL.narrow_kp.value & ~decoded_wr_biten[15:12]) | (decoded_wr_data[15:12] & decoded_wr_biten[15:12]);
+            load_next_c = '1;
+        end
+        field_combo.CLOCK_CTRL.narrow_kp.next = next_c;
+        field_combo.CLOCK_CTRL.narrow_kp.load_next = load_next_c;
+    end
+    always_ff @(posedge clk) begin
+        if(rst) begin
+            field_storage.CLOCK_CTRL.narrow_kp.value <= 4'h6;
+        end else begin
+            if(field_combo.CLOCK_CTRL.narrow_kp.load_next) begin
+                field_storage.CLOCK_CTRL.narrow_kp.value <= field_combo.CLOCK_CTRL.narrow_kp.next;
+            end
+        end
+    end
+    assign hwif_out.CLOCK_CTRL.narrow_kp.value = field_storage.CLOCK_CTRL.narrow_kp.value;
+    // Field: or25_regs.CLOCK_CTRL.narrow_ki
+    always_comb begin
+        automatic logic [3:0] next_c;
+        automatic logic load_next_c;
+        next_c = field_storage.CLOCK_CTRL.narrow_ki.value;
+        load_next_c = '0;
+        if(decoded_reg_strb.CLOCK_CTRL && decoded_req_is_wr) begin // SW write
+            next_c = (field_storage.CLOCK_CTRL.narrow_ki.value & ~decoded_wr_biten[19:16]) | (decoded_wr_data[19:16] & decoded_wr_biten[19:16]);
+            load_next_c = '1;
+        end
+        field_combo.CLOCK_CTRL.narrow_ki.next = next_c;
+        field_combo.CLOCK_CTRL.narrow_ki.load_next = load_next_c;
+    end
+    always_ff @(posedge clk) begin
+        if(rst) begin
+            field_storage.CLOCK_CTRL.narrow_ki.value <= 4'h5;
+        end else begin
+            if(field_combo.CLOCK_CTRL.narrow_ki.load_next) begin
+                field_storage.CLOCK_CTRL.narrow_ki.value <= field_combo.CLOCK_CTRL.narrow_ki.next;
+            end
+        end
+    end
+    assign hwif_out.CLOCK_CTRL.narrow_ki.value = field_storage.CLOCK_CTRL.narrow_ki.value;
+    // Field: or25_regs.CLOCK_TRIM.trim
+    always_comb begin
+        automatic logic [16:0] next_c;
+        automatic logic load_next_c;
+        next_c = field_storage.CLOCK_TRIM.trim.value;
+        load_next_c = '0;
+        if(decoded_reg_strb.CLOCK_TRIM && decoded_req_is_wr) begin // SW write
+            next_c = (field_storage.CLOCK_TRIM.trim.value & ~decoded_wr_biten[16:0]) | (decoded_wr_data[16:0] & decoded_wr_biten[16:0]);
+            load_next_c = '1;
+        end
+        field_combo.CLOCK_TRIM.trim.next = next_c;
+        field_combo.CLOCK_TRIM.trim.load_next = load_next_c;
+    end
+    always_ff @(posedge clk) begin
+        if(rst) begin
+            field_storage.CLOCK_TRIM.trim.value <= 17'h0;
+        end else begin
+            if(field_combo.CLOCK_TRIM.trim.load_next) begin
+                field_storage.CLOCK_TRIM.trim.value <= field_combo.CLOCK_TRIM.trim.next;
+            end
+        end
+    end
+    assign hwif_out.CLOCK_TRIM.trim.value = field_storage.CLOCK_TRIM.trim.value;
+    // Field: or25_regs.PHASE_LIMITS.target_offset
+    always_comb begin
+        automatic logic [9:0] next_c;
+        automatic logic load_next_c;
+        next_c = field_storage.PHASE_LIMITS.target_offset.value;
+        load_next_c = '0;
+        if(decoded_reg_strb.PHASE_LIMITS && decoded_req_is_wr && !(field_storage.CORE_CTRL.run.value)) begin // SW write
+            next_c = (field_storage.PHASE_LIMITS.target_offset.value & ~decoded_wr_biten[9:0]) | (decoded_wr_data[9:0] & decoded_wr_biten[9:0]);
+            load_next_c = '1;
+        end
+        field_combo.PHASE_LIMITS.target_offset.next = next_c;
+        field_combo.PHASE_LIMITS.target_offset.load_next = load_next_c;
+    end
+    always_ff @(posedge clk) begin
+        if(rst) begin
+            field_storage.PHASE_LIMITS.target_offset.value <= 10'h3f7;
+        end else begin
+            if(field_combo.PHASE_LIMITS.target_offset.load_next) begin
+                field_storage.PHASE_LIMITS.target_offset.value <= field_combo.PHASE_LIMITS.target_offset.next;
+            end
+        end
+    end
+    assign hwif_out.PHASE_LIMITS.target_offset.value = field_storage.PHASE_LIMITS.target_offset.value;
+    // Field: or25_regs.PHASE_LIMITS.settle_limit
+    always_comb begin
+        automatic logic [8:0] next_c;
+        automatic logic load_next_c;
+        next_c = field_storage.PHASE_LIMITS.settle_limit.value;
+        load_next_c = '0;
+        if(decoded_reg_strb.PHASE_LIMITS && decoded_req_is_wr && !(field_storage.CORE_CTRL.run.value)) begin // SW write
+            next_c = (field_storage.PHASE_LIMITS.settle_limit.value & ~decoded_wr_biten[20:12]) | (decoded_wr_data[20:12] & decoded_wr_biten[20:12]);
+            load_next_c = '1;
+        end
+        field_combo.PHASE_LIMITS.settle_limit.next = next_c;
+        field_combo.PHASE_LIMITS.settle_limit.load_next = load_next_c;
+    end
+    always_ff @(posedge clk) begin
+        if(rst) begin
+            field_storage.PHASE_LIMITS.settle_limit.value <= 9'h4;
+        end else begin
+            if(field_combo.PHASE_LIMITS.settle_limit.load_next) begin
+                field_storage.PHASE_LIMITS.settle_limit.value <= field_combo.PHASE_LIMITS.settle_limit.next;
+            end
+        end
+    end
+    assign hwif_out.PHASE_LIMITS.settle_limit.value = field_storage.PHASE_LIMITS.settle_limit.value;
+    // Field: or25_regs.SETTLE_FRAMES.settle_frames
+    always_comb begin
+        automatic logic [11:0] next_c;
+        automatic logic load_next_c;
+        next_c = field_storage.SETTLE_FRAMES.settle_frames.value;
+        load_next_c = '0;
+        if(decoded_reg_strb.SETTLE_FRAMES && decoded_req_is_wr && !(field_storage.CORE_CTRL.run.value)) begin // SW write
+            next_c = (field_storage.SETTLE_FRAMES.settle_frames.value & ~decoded_wr_biten[11:0]) | (decoded_wr_data[11:0] & decoded_wr_biten[11:0]);
+            load_next_c = '1;
+        end
+        field_combo.SETTLE_FRAMES.settle_frames.next = next_c;
+        field_combo.SETTLE_FRAMES.settle_frames.load_next = load_next_c;
+    end
+    always_ff @(posedge clk) begin
+        if(rst) begin
+            field_storage.SETTLE_FRAMES.settle_frames.value <= 12'h1e0;
+        end else begin
+            if(field_combo.SETTLE_FRAMES.settle_frames.load_next) begin
+                field_storage.SETTLE_FRAMES.settle_frames.value <= field_combo.SETTLE_FRAMES.settle_frames.next;
+            end
+        end
+    end
+    assign hwif_out.SETTLE_FRAMES.settle_frames.value = field_storage.SETTLE_FRAMES.settle_frames.value;
     // Field: or25_regs.LOCK_COUNT.low
     always_comb begin
         automatic logic [15:0] next_c;
@@ -2207,6 +2626,8 @@ module or25_regs (
         if(rd_mux_addr == 8'h10) begin
             readback_data_var[0] = field_storage.CORE_CTRL.run.value;
             readback_data_var[5:4] = field_storage.CORE_CTRL.role.value;
+            readback_data_var[6] = field_storage.CORE_CTRL.wake.value;
+            readback_data_var[11:8] = field_storage.CORE_CTRL.master_bd.value;
         end
         if(rd_mux_addr == 8'h14) begin
             readback_data_var[0] = hwif_in.CORE_STATUS.pll_locked.next;
@@ -2219,6 +2640,9 @@ module or25_regs (
             readback_data_var[9] = hwif_in.CORE_STATUS.block_locked.next;
             readback_data_var[10] = hwif_in.CORE_STATUS.bd_valid.next;
             readback_data_var[15:12] = hwif_in.CORE_STATUS.bd.next;
+            readback_data_var[17:16] = hwif_in.CORE_STATUS.tx_mode.next;
+            readback_data_var[18] = hwif_in.CORE_STATUS.forwarding.next;
+            readback_data_var[19] = hwif_in.CORE_STATUS.settled.next;
         end
         if(rd_mux_addr == 8'h18) begin
             readback_data_var[0] = field_storage.IRQ_STATUS.lock_gained.value;
@@ -2227,11 +2651,12 @@ module or25_regs (
             readback_data_var[3] = field_storage.IRQ_STATUS.pll_lost.value;
             readback_data_var[4] = field_storage.IRQ_STATUS.capture_dropped.value;
             readback_data_var[5] = field_storage.IRQ_STATUS.control_dropped.value;
+            readback_data_var[6] = field_storage.IRQ_STATUS.clock_fault.value;
             readback_data_var[16] = hwif_in.IRQ_STATUS.capture_ready.next;
             readback_data_var[17] = hwif_in.IRQ_STATUS.control_ready.next;
         end
         if(rd_mux_addr == 8'h1c) begin
-            readback_data_var[5:0] = field_storage.IRQ_ENABLE.events.value;
+            readback_data_var[6:0] = field_storage.IRQ_ENABLE.events.value;
             readback_data_var[17:16] = field_storage.IRQ_ENABLE.conditions.value;
         end
         if(rd_mux_addr == 8'h20) begin
@@ -2318,6 +2743,29 @@ module or25_regs (
             readback_data_var[17] = field_storage.CRC_FORMAT.refout.value;
             readback_data_var[22:18] = field_storage.CRC_FORMAT.first.value;
             readback_data_var[27:23] = field_storage.CRC_FORMAT.last.value;
+        end
+        if(rd_mux_addr == 8'h80) begin
+            readback_data_var[0] = field_storage.CLOCK_CTRL.rate.value;
+            readback_data_var[1] = field_storage.CLOCK_CTRL.track.value;
+            readback_data_var[7:4] = field_storage.CLOCK_CTRL.fast_kp.value;
+            readback_data_var[11:8] = field_storage.CLOCK_CTRL.fast_ki.value;
+            readback_data_var[15:12] = field_storage.CLOCK_CTRL.narrow_kp.value;
+            readback_data_var[19:16] = field_storage.CLOCK_CTRL.narrow_ki.value;
+        end
+        if(rd_mux_addr == 8'h84) begin
+            readback_data_var[16:0] = field_storage.CLOCK_TRIM.trim.value;
+        end
+        if(rd_mux_addr == 8'h88) begin
+            readback_data_var[16:0] = hwif_in.CLOCK_STATUS.trim.next;
+            readback_data_var[22:20] = hwif_in.CLOCK_STATUS.state.next;
+            readback_data_var[24] = hwif_in.CLOCK_STATUS.ready.next;
+        end
+        if(rd_mux_addr == 8'h8c) begin
+            readback_data_var[9:0] = field_storage.PHASE_LIMITS.target_offset.value;
+            readback_data_var[20:12] = field_storage.PHASE_LIMITS.settle_limit.value;
+        end
+        if(rd_mux_addr == 8'h90) begin
+            readback_data_var[11:0] = field_storage.SETTLE_FRAMES.settle_frames.value;
         end
         if(rd_mux_addr == 8'hc0) begin
             readback_data_var[15:0] = field_storage.LOCK_COUNT.low.value;

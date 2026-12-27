@@ -2,7 +2,7 @@
 # OpenRing25 Clocking, Digital CDR, and Timing Recovery Specification (`or25_cdr`)
 
 **Document ID:** `OR25-SPEC-CDR-001`  
-**Revision:** `1.9.1`  
+**Revision:** `1.10.0`  
 **Status:** Baseline Clean-Room Specification  
 
 ## 1. Scope and Compatibility
@@ -285,6 +285,53 @@ flowchart LR
 | Output divider for $1024 \cdot f_s$ (optional second output) | $18$ | $18$ |
 | Internal crystal load, register 183 | 8 pF, set by firmware | 8 pF, set by firmware |
 | Tuning step, one count of $b$ | $0.0308\ \text{ppm}$ | $0.0283\ \text{ppm}$ |
+
+### 5.3 Set-Up of the `Si5351A` and Loop of a TimingSlave
+
+Model: `ref_model/or25_ref/clock.py`. All arithmetic is on integers, so the gateware gives the same numbers. The control value is the **trim**: a signed number of counts of $b$, positive for a faster clock, at most $\pm 60\,000$ (about 1700 ppm at 48 kHz).
+
+**Set-up.** The chip's I2C address is `0x60` (`SOURCED` `SI5351` Fig. 6). After power-on, read register 0 until bit 7 is 0 (`SOURCED` `AN619` p. 13). Then write in this order, which follows the published procedure:
+
+| Register | Value | Meaning | Source |
+| :---: | :--- | :--- | :--- |
+| 3 | `0xFF` | All outputs off | `SOURCED` `SI5351` Fig. 10 |
+| 16 to 23 | `0x80` each | Output drivers off | `SOURCED` `SI5351` Fig. 10 |
+| 15 | `0x00` | Both PLLs use the crystal | `SOURCED` `AN619` p. 18 |
+| 183 | `0x92` | Crystal load 8 pF | `SOURCED` `AN619` p. 60 |
+| 149 | `0x00` | No spread spectrum | `SOURCED` `AN619` p. 53 |
+| 26 to 33 | From the feedback divider and the trim | PLL A | `SOURCED` `AN619` p. 3 (equations) |
+| 42 to 49 | $P_1 = 4096$, $P_2 = 0$, $P_3 = 1$ | Output divider 36 | `DERIVED` `AN619` p. 5 |
+| 16 | `0x4F` | `CLK0` from PLL A, integer divider, 8 mA | `ORIGINAL` choice from `AN619` p. 19 |
+| 177 | `0xAC` | Reset both PLLs | `SOURCED` `SI5351` Fig. 10 |
+| 3 | `0xFE` | `CLK0` on | `SOURCED` `AN619` p. 17 |
+
+A new trim writes registers 26 to 33 in one transfer, without a PLL reset. **To check on the board:** whether this causes phase jumps.
+
+**Loop.** It takes the slip count with `slip_frames` $= 1024$, and the sum of $e_\phi$ over 128 frames, which gives an update rate of 345 Hz at 44.1 kHz and 375 Hz at 48 kHz.
+
+**Source:** `ORIGINAL`
+
+| State | Meaning | Next state |
+| :--- | :--- | :--- |
+| `MANUAL` | The host sets the trim | `MEASURE`, once the loop is switched on and there is frame lock |
+| `HOLD` | No frame lock. The trim stays. | `MEASURE` at frame lock |
+| `MEASURE` | Trim frozen, waiting for a slip count from a window that lies completely in this state | `FAST`, after the trim was corrected by the slip count |
+| `FAST` | First wait one update for the new clock, request an alignment, and skip one more update. Then wide loop. | `TRACK` after 16 updates in a row below 4 UIs |
+| `TRACK` | Narrow loop | `FAST` from a mean error of 4 UIs on |
+
+- `FAST` and `TRACK` go back to `MEASURE` when the mean error reaches 10 UIs, which is still inside the range of the forwarding buffer (`gateware.md` section 4.4).
+- With $\Sigma e$ the sum over 128 frames: $I \mathrel{+}= \Sigma e \cdot 2^{k_i - 15}$ and $\text{trim} = I + \Sigma e \cdot 2^{k_p - 7}$, both limited to the trim range.
+- One slip step is $8640 / 1024$ counts of trim at 48 kHz and $7938 / 1024$ at 44.1 kHz.
+
+**Source:** `ORIGINAL` gains, `DERIVED` results from a simulation of the model
+
+| Setting | Wide loop | Narrow loop |
+| :--- | :---: | :---: |
+| $k_p$, $k_i$ | 7, 10 | 6, 5 |
+| $-3\ \text{dB}$ corner | about 30 Hz | 20 Hz |
+| Peaking of the jitter transfer | Not relevant, used for a short time | 0.06 dB |
+
+Results of the simulation: from frame lock to `settled` it takes 34 ms at 48 kHz for every offset up to 1100 ppm, and at most 50 ms at 44.1 kHz, well below $t_{\text{WaitNodes}}$. A sudden change of the ring frequency by up to 30 ppm moves the phase by at most 10 UIs. These figures replace the estimates for a narrow loop alone in section 6.2. The simulation has no jitter of the `Si5351A` and no phase jumps from its registers.
 
 ---
 
