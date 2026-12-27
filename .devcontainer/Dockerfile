@@ -21,6 +21,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     python3-venv \
     pkg-config \
     iverilog \
+    tshark \
     software-properties-common \
     && add-apt-repository -y ppa:kicad/kicad-9.0-releases \
     && apt-get update \
@@ -59,6 +60,8 @@ RUN python3 -m venv /opt/or25-venv \
         pyyaml \
     && ln -s /usr/bin/iverilog /usr/bin/vvp /opt/or25-venv/bin/
 
+# The driver tests compile the gateware with this Verilator
+ENV VERILATOR_ROOT=/opt/oss-cad-suite/share/verilator
 ENV PATH="/opt/or25-venv/bin:/opt/oss-cad-suite/bin:${PATH}"
 
 WORKDIR /workspaces/openring25

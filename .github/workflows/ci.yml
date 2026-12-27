@@ -237,12 +237,14 @@ jobs:
           curl -fL "https://github.com/YosysHQ/oss-cad-suite-build/releases/download/${OSS_CAD_SUITE_TAG}/oss-cad-suite-linux-x64-${OSS_CAD_SUITE_DATE}.tgz" -o /tmp/oss-cad-suite.tgz
           sudo tar -xzf /tmp/oss-cad-suite.tgz -C /opt
           rm -f /tmp/oss-cad-suite.tgz
-      # The tests run the driver against the gateware, compiled with Verilator
+      # The tests run the driver against the gateware, compiled with Verilator, and the dissector in tshark
       - name: Configure, build, and test C++20 driver
         shell: bash
         run: |
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends tshark
           python3 -m pip install -e ref_model
           export VERILATOR_ROOT=/opt/oss-cad-suite/share/verilator
-          cmake -B sw/build -S sw -DCMAKE_CXX_STANDARD=20
+          cmake -B sw/build -S sw -DTSHARK=/usr/bin/tshark
           cmake --build sw/build --parallel
           ctest --test-dir sw/build --output-on-failure --parallel 4
