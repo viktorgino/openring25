@@ -308,12 +308,25 @@ async def jumps_to_zero(dut) -> None:
 
 
 @cocotb.test()
+async def jump_into_a_dark_frame(dut) -> None:
+    """The frame before a jump leaves no light in the dark frame after it."""
+    bench = FrameBench(dut)
+    rng = random.Random(7)
+    await bench.setup()
+    counts, jobs = [], []
+    for source in (*range(16), 497, 498, 1016, 1021, 1022):
+        counts += [*range(source + 1), *range(FRAME_UIS)]
+        jobs += [random_job(rng, en=1), random_job(rng, en=0)]
+    await bench.check(counts + TAIL, jobs, "jumps into dark frames")
+
+
+@cocotb.test()
 async def reset_in_the_middle(dut) -> None:
     """Reset ends a frame at once. The next one starts at ui_cnt = 0, not before."""
     bench = FrameBench(dut)
     rng = random.Random(6)
     await bench.setup()
-    for cut in (5, 14, 18, 600, 1020):
+    for cut in (*range(3, 36), 600, 1020):
         await bench.play(list(range(cut)), [random_job(rng)])
         await bench.configure(MODEL_WAVEFORMS)
         counts = [*range(FRAME_UIS - 40, FRAME_UIS), *range(FRAME_UIS)]

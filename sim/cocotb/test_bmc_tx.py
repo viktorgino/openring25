@@ -53,6 +53,12 @@ class Stream:
         self.uis += [(0,)] * cycles
         self.level = 0
 
+    def cut_bit(self, bit: int) -> None:
+        """A data bit whose second UI is replaced, because the next symbol comes at once."""
+        self.symbols.append((1, 0, self.rng.getrandbits(1), 2 * self.rng.getrandbits(1) + bit))
+        self.level ^= 1
+        self.uis.append((self.level,))
+
     async def check(self, bench: Bench, what: str) -> None:
         self.pause(4)
         await bench.reset()
@@ -131,6 +137,22 @@ async def dark_when_idle(dut) -> None:
         stream.pause(rng.choice((1, 1, 2, 3, 20)))
     assert last_levels == {0, 1}
     await stream.check(bench, "pauses")
+
+
+@cocotb.test()
+async def symbol_replaces_the_second_ui(dut) -> None:
+    """A symbol in the next cycle starts at once. The bit before it sends only its first UI, and
+    that is the level the new symbol goes on from."""
+    bench = Bench(dut, ["tx_ui"])
+    rng = random.Random(6)
+    stream = Stream(rng)
+    for _ in range(300):
+        for _ in range(8):
+            (stream.cut_bit if rng.getrandbits(1) else stream.bit)(rng.getrandbits(1))
+        stream.cut_bit(rng.getrandbits(1))
+        stream.preamble(rng.choice([*PreambleType]))
+        stream.pause(rng.randint(1, 3))
+    await stream.check(bench, "cut symbols")
 
 
 @cocotb.test()

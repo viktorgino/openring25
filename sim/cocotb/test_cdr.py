@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import itertools
 import random
 from collections import Counter
 
@@ -71,6 +72,74 @@ def random_runs(rng: random.Random, cycles: int, shortest: int, longest: int) ->
         flat += [level] * rng.randint(shortest, longest)
         level ^= 1
     return [tuple(flat[4 * k : 4 * k + 4]) for k in range(cycles)]
+
+
+class Steer:
+    """Builds samples from edges, while the model tells the state that they lead to."""
+
+    # Edges before the 4 samples that give no vote in each phase. With SAME the next UI is equal
+    # to the last one, with OTHER it is not.
+    SAME = {0: (0, 0, 1, 1), 1: (1, 0, 0, 1), 2: (1, 1, 0, 0), 3: (0, 1, 1, 0)}
+    OTHER = {0: (0, 0, 0, 1), 3: (0, 0, 1, 0)}
+
+    def __init__(self, n_cdr: int, n_viol: int) -> None:
+        self.model = Or25QuadCdr(n_cdr=n_cdr, n_viol=n_viol)
+        self.samples: Samples = []
+        self.level = 0
+
+    def cycle(self, edges: tuple[int, ...]) -> int:
+        """Add one cycle and return its number of UIs."""
+        levels = []
+        for edge in edges:
+            self.level ^= edge
+            levels.append(self.level)
+        self.samples.append(tuple(levels))
+        return len(self.model.step_cycle(tuple(levels)))
+
+    def same(self) -> None:
+        self.cycle(self.SAME[self.model.phase])
+
+    def other(self) -> None:
+        self.cycle(self.OTHER[self.model.phase])
+
+
+def violations_and_clean_uis(
+    n_cdr: int, n_viol: int, violations: int, clean: int, wrap: tuple[int, int] | None, tail: int
+) -> Samples:
+    """Violations, clean UIs, a cycle with 2 UIs, tail clean UIs, and violations up to 2 jogs.
+
+    wrap: the length of the run that the first of the 2 UIs continues, and whether the second one
+    is equal to it. Without wrap there is no cycle with 2 UIs.
+    """
+    steer = Steer(n_cdr, n_viol)
+    model = steer.model
+    run_before, equal = wrap or (0, 0)
+    while model.phase == 2:
+        steer.cycle((0, 0, 0, 1))
+    while model.phase == 1:
+        steer.cycle((0, 0, 1, 0))
+    if violations:
+        while model._run_uis < 2 or model.viol_cnt < violations - 1:
+            steer.same()
+        steer.other()
+    assert (model.phase, model.viol_cnt, model.err_acc) == (0, violations, 0)
+    if wrap:
+        for _ in range(n_cdr - 1):
+            steer.cycle((0, 1, 0, 0))  # early votes, one short of a step
+    while model._clean_uis != clean - run_before:
+        steer.other()
+    for _ in range(run_before):
+        steer.same()
+    assert (model._clean_uis, model.viol_cnt) == (clean, violations)
+    if wrap:
+        assert steer.cycle((0, 1, 0, equal)) == 2
+    for _ in range(0 if model.jog_count else tail):
+        steer.other()
+    while model.jog_count < 2:
+        steer.same()
+    for _ in range(8):
+        steer.same()
+    return steer.samples
 
 
 @cocotb.test()
@@ -147,6 +216,19 @@ async def constant_input(dut) -> None:
             dut.rx_q.value = 15 * other
             seen = await check(bench, samples, f"constant {level}, then long pulses", 8, 31)
             assert seen["jog"] > 0
+
+
+@cocotb.test()
+async def when_violations_are_forgotten(dut) -> None:
+    """The limits of both counters of the violation detector, with every kind of 2-UI cycle."""
+    bench = Bench(dut, OUTPUTS)
+    wraps = [None, *itertools.product((0, 1, 2), (0, 1))]
+    lengths = [(clean, 0) for clean in (61, 62, 63)]
+    lengths += [(10, tail) for tail in (0, 50, 51, 52, 53, 60, 61, 62, 63, 64)]
+    for violations, wrap, (clean, tail) in itertools.product((1, 4, 5, 6, 7), wraps, lengths):
+        samples = violations_and_clean_uis(4, 8, violations, clean, wrap, tail)
+        what = f"{violations} violations, {clean} clean UIs, 2-UI cycle {wrap}, then {tail}"
+        await check(bench, samples, what, 4, 8)
 
 
 @cocotb.test()

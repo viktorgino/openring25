@@ -11,7 +11,14 @@ import cocotb
 from cocotb.clock import Clock
 from cocotb.triggers import Timer, ValueChange
 from or25_sim import run
-from or25_stim import received_samples
+from or25_stim import (
+    PRE_ALT,
+    PRE_BLOCK,
+    PRE_FRAME,
+    encode_frames,
+    random_frame,
+    received_samples,
+)
 
 from or25_ref import FRAME_UIS, bmc_encode_bits
 
@@ -157,6 +164,18 @@ async def reception(dut) -> None:
         if not ppm:
             await expect_green_off(dut)
             assert str(dut.led_red_n.value) == ON
+    constant.stop()
+
+
+@cocotb.test()
+async def each_preamble_lights_the_green_led(dut) -> None:
+    constant = await start(dut)
+    rng = random.Random(5)
+    for pre_type in (PRE_BLOCK, PRE_FRAME, PRE_ALT):
+        uis = encode_frames([random_frame(rng, pre_type) for _ in range(GREEN_ON_FRAMES)])
+        await light(dut, [ui for ui in uis for _ in range(4)])
+        assert str(dut.led_green_n.value) == ON, f"off with preambles of type {pre_type}"
+        await expect_green_off(dut)
     constant.stop()
 
 

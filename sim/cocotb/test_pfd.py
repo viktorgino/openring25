@@ -260,6 +260,29 @@ async def slip_saturates(dut) -> None:
     assert await one_window(bench, [("early", 32768)], settings) == 32767
     # -32768 would fit into 16 bits, but the limits are the same on both sides
     assert await one_window(bench, [("late", 32768)], settings) == -32767
+    # The sum has more bits than the result. Here its lowest 16 bits are a small number again.
+    for direction, limit in (("early", 32767), ("late", -32767)):
+        for count in (32769, 65541):
+            assert await one_window(bench, [(direction, count)], settings) == limit
+
+
+@cocotb.test()
+async def slip_saturates_at_any_sum(dut) -> None:
+    """The longest window can give a sum of more than 4 million, which takes too long to count
+    up here. So this test puts the sum into the register slip_sum of the module."""
+    bench = PfdBench(dut)
+    settings = {"target_offset": 0, "settle_limit": 4, "settle_frames": 480, "slip_frames": 1}
+    for bit in range(15, 23):
+        for total in (2**bit, 2**bit + 5, -(2**bit), -(2**bit) - 1):
+            model = await bench.setup(**settings)
+            await hold(bench, model, 1, checkpoint=1)
+            await hold(bench, model, 6)
+            dut.slip_sum.value = total & 0xFFFFFF
+            model.pfd._slip = total
+            await hold(bench, model, 3)
+            await hold(bench, model, 1, checkpoint=1)
+            await hold(bench, model, 8)
+            assert model.slip == (32767 if total > 0 else -32767)
 
 
 @cocotb.test()
