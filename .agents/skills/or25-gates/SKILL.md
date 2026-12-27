@@ -40,15 +40,15 @@ sby -f sim/formal/fifo_proof.sby
 
 Pass criteria: zero lint warnings/errors (with `-Wall`, Verilator exits non-zero on any warning), all Cocotb tests match `ref_model`, and formal proof passes. The Cocotb tests use Icarus Verilog and need `pip install -e ref_model`. `sim/models/lint.vlt` waives warnings for the simulation stand-ins of iCE40 cells only. Do not add RTL files to it.
 
+The tests of the real clock loop in `sim/cocotb/test_top_tx.py` take about 10 minutes each and run side by side. Two longer ones, with the start values and with two nodes on a ring, are skipped unless `OR25_LONG=1` is set. Run them after a change to `rtl/clock/`, `rtl/phy/or25_pfd.sv` or `rtl/node/`.
+
 ## 4. FPGA Synthesis & Timing Gate (iCE40UP5K / HX4K)
 
 ```bash
-yosys -p "synth_ice40 -top or25_top -json build/or25.json" $(python3 scripts/rtl_sources.py)
-nextpnr-ice40 --up5k --package sg48 --json build/or25.json --pcf hw/pins.pcf --asc build/or25.asc --freq 49.152 --report build/timing.json
-python3 scripts/check_timing.py build/timing.json
+python3 scripts/build_fpga.py  # yosys, nextpnr-ice40 and check_timing.py, without and with the transmitter
 ```
 
-Pass criteria: synthesis completes and `check_timing.py` passes. It requires `clk_sys` to meet 49.152 MHz, `clk_fast` to meet 98.304 MHz, and paths between them to fit in the time between their closest edges.
+Pass criteria: `build_fpga.py` ends with `0`. It takes the first of 5 placement seeds that passes `check_timing.py`. That script requires `clk_sys` to meet 49.152 MHz, `clk_fast` to meet 98.304 MHz, `clk_host` to meet 28.8 MHz (the internal oscillator at its upper limit), and paths between them to fit in the time between their closest edges.
 
 `hw/pins.pcf` must constrain the PLL input, for example `set_frequency clk_ref 24.576`. Without that line `nextpnr-ice40` checks `clk_fast` at only 49.152 MHz and still reports a pass.
 

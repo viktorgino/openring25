@@ -20,7 +20,7 @@ Source IDs such as `OPHYAN` are listed in [specs/SOURCES.md](../specs/SOURCES.md
 
 | Item | State |
 | :--- | :--- |
-| Pinout | Done. Routed and met timing with a test design. The real gateware must confirm it in Phase 3. |
+| Pinout | Done. Routed, and both builds of the gateware meet timing with it. |
 | Schematic | Done. Passes ERC and the netlist check. Not built or measured yet. |
 | Transceiver footprint | Done, from TE customer drawing C-2141577 revision B2 (`TECD`). Not tried with a real part yet. |
 | Board layout | Routed. Passes DRC and matches the schematic. `[HUMAN_REVIEW_REQUIRED]` before ordering. |

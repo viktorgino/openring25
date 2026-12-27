@@ -169,16 +169,13 @@ jobs:
           curl -fL "https://github.com/YosysHQ/oss-cad-suite-build/releases/download/${OSS_CAD_SUITE_TAG}/oss-cad-suite-linux-x64-${OSS_CAD_SUITE_DATE}.tgz" -o /tmp/oss-cad-suite.tgz
           sudo tar -xzf /tmp/oss-cad-suite.tgz -C /opt
           rm -f /tmp/oss-cad-suite.tgz
-      - name: Synthesize and close timing on clk_sys (49.152 MHz) and clk_fast (98.304 MHz)
+      # Both builds: one that cannot send, and one with the transmitter
+      - name: Synthesize and close timing on clk_sys (49.152 MHz), clk_fast (98.304 MHz) and clk_host (28.8 MHz)
         if: steps.detect.outputs.ready == 'true'
         shell: bash
         run: |
           export PATH="/opt/oss-cad-suite/bin:${PATH}"
-          mapfile -t sv_files < <(python3 scripts/rtl_sources.py)
-          mkdir -p build
-          yosys -p "synth_ice40 -top or25_top -json build/or25.json" "${sv_files[@]}"
-          nextpnr-ice40 --up5k --package sg48 --json build/or25.json --pcf hw/pins.pcf --asc build/or25.asc --freq 49.152 --report build/timing.json
-          python3 scripts/check_timing.py build/timing.json
+          python3 scripts/build_fpga.py
 
   hw-erc-drc:
     name: Schematic Sync, KiCad ERC & DRC

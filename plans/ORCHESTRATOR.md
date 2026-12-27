@@ -116,9 +116,7 @@ For every task or feature ticket, the Orchestrator **MUST** execute the followin
 * **FPGA Synthesis & Timing Gate (iCE40UP5K / HX4K):**
 
   ```bash
-  yosys -p "synth_ice40 -top or25_top -json build/or25.json" $(python3 scripts/rtl_sources.py)
-  nextpnr-ice40 --up5k --package sg48 --json build/or25.json --pcf hw/pins.pcf --asc build/or25.asc --freq 49.152 --report build/timing.json
-  python3 scripts/check_timing.py build/timing.json
+  python3 scripts/build_fpga.py  # yosys, nextpnr-ice40 and check_timing.py, without and with the transmitter
   ```
 * **Hardware ERC/DRC Gate:**
 
@@ -193,10 +191,10 @@ The Orchestrator tracks progress by checking off these milestones sequentially. 
 
 ### Phase 3: Core FPGA Gateware & Register Map
 
-* \[ \] Author `rdl/or25_regs.rdl` (Status, Control, Timing Master/Slave mode, Boundary Descriptor, Sync routing matrix, Control/Async FIFO ports).
+* \[x\] Author `rdl/or25_regs.rdl` (Status, Control, Timing Master/Slave mode, Boundary Descriptor, Sync routing matrix, Control/Async FIFO ports).
 * \[x\] Implement & verify `rtl/phy/`: Biphase TX, 4x/8x oversampling RX, preamble violation detector, and PFD error output.
-* \[ \] Implement & verify `rtl/framing/`: Frame lock FSM, 16-frame block counter, deterministic ring bypass.
-* \[ \] Implement & verify `rtl/channels/`: Sync quadlet-to-I2S/TDM router, Control channel 16-frame FIFO, Async packet FIFO.
+* \[x\] Implement & verify `rtl/framing/`: Frame lock FSM, 16-frame block counter, deterministic ring bypass.
+* \[x\] Implement & verify `rtl/channels/`: Sync quadlet-to-I2S/TDM router, Control channel 16-frame FIFO, Async packet FIFO.
 * \[ \] Implement & verify the clock start-up and tracking: set up the `Si5351A` over I2C from `SB_HFOSC`, then follow the ring as TimingSlave. Without it the board has no `clk_ref`.
 * \[ \] Close timing in `nextpnr-ice40` at $\ge 49.152\text{ MHz}$ and pass full Cocotb regression against `ref_model`.
 
