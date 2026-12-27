@@ -27,7 +27,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && apt-get install -y --no-install-recommends kicad kicad-footprints kicad-symbols \
     && rm -rf /var/lib/apt/lists/*
 
-# OSS CAD Suite, version as in .github/workflows/ci.yml: yosys, nextpnr-ice40, icestorm, verilator, sby, yices2, z3, iverilog
+# OSS CAD Suite, version as in .github/workflows/ci.yml: yosys, nextpnr-ice40, icestorm, verilator, sby, yices2, z3
 RUN set -eux; \
     ARCH="${TARGETARCH:-$(dpkg --print-architecture)}"; \
     case "${ARCH}" in \
@@ -43,6 +43,8 @@ RUN set -eux; \
     rm -f "/tmp/${TARBALL}"
 
 # Dedicated Python virtual environment for verification, register generation, and EDA scripting.
+# It comes first in PATH and links to Ubuntu's Icarus Verilog: the one in OSS CAD Suite brings its
+# own C library, which does not fit the Python that cocotb starts inside the simulator.
 # Generated register files depend on the PeakRDL versions. Keep .github/workflows/ci.yml in step.
 RUN python3 -m venv /opt/or25-venv \
     && /opt/or25-venv/bin/pip install --no-cache-dir --upgrade pip \
@@ -54,7 +56,8 @@ RUN python3 -m venv /opt/or25-venv \
         peakrdl-regblock==1.3.1 \
         peakrdl-cheader==1.2.0 \
         systemrdl-compiler==1.33.0 \
-        pyyaml
+        pyyaml \
+    && ln -s /usr/bin/iverilog /usr/bin/vvp /opt/or25-venv/bin/
 
 ENV PATH="/opt/or25-venv/bin:/opt/oss-cad-suite/bin:${PATH}"
 

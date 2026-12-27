@@ -45,7 +45,7 @@ Files that cannot hold comments, such as KiCad files, carry the header in a side
 
 Open this repository in a VS Code Dev Container (`.devcontainer/devcontainer.json`) for a reproducible toolchain including:
 
-- **FPGA / HDL:** `yosys`, `nextpnr-ice40`, `icestorm`, `verilator`, `sby` (SymbiYosys), `yices2`, `z3`, `iverilog` (via pinned `oss-cad-suite`)
+- **FPGA / HDL:** `yosys`, `nextpnr-ice40`, `icestorm`, `verilator`, `sby` (SymbiYosys), `yices2`, `z3` (via pinned `oss-cad-suite`), and Ubuntu's `iverilog` for the Cocotb tests
 - **Python / Verification:** `pytest`, `pytest-cov`, `cocotb`, `peakrdl`, `peakrdl-regblock`, `peakrdl-cheader`, `pyyaml`
 - **Hardware:** `kicad` / `kicad-cli`
 - **C++20 Driver:** `cmake`, `ninja`, `g++`, `clang++`
