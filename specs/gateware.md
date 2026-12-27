@@ -457,7 +457,7 @@ Small FIFO between two clocks.
 | `rd_valid`, `rd_data`, `rd_ready` | out, out, in | 1, `WIDTH`, 1 | As in section 5.5 |
 
 - The clocks have no fixed relation. Pointers cross as Gray code through two registers.
-- A reset of either side empties the whole FIFO: each side's reset is held inside the module until the other side has seen it. While a side is in reset, its `wr_ready` or `rd_valid` is 0. The reset ends only if both clocks run. A word offered in the first cycle of a reset may be read or lost.
+- A reset of either side empties the whole FIFO: each side's reset is held inside the module until the other side has seen it. While a side is in reset, its `wr_ready` or `rd_valid` is 0. The reset ends only if both clocks run. A word offered in the first cycle of a reset may be read or lost. While one side alone is in reset, the other side may stop too. Both go on at most 12 cycles of both clocks after the last reset ends.
 - `sim/formal/fifo_proof.sby` proves for `or25_async_fifo` and `or25_record_fifo` that no word is lost, repeated or changed, and that records stay whole.
 
 ## 6. Host Port, `rtl/host`

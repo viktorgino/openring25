@@ -33,7 +33,8 @@ module or25_async_fifo #(
     // cycle are there early.
     logic [ADDR_BITS:0] wr_gray, rd_gray;
     logic               wr_ask, rd_ask;        // asks the other side to stop
-    logic               wr_answer, rd_answer;  // this side has stopped and its pointer is 0
+    logic               wr_answer, rd_answer;  // this side has stopped and its pointer is 0,
+                                               // and it stays so during its own reset
 
     // ---- Write side ----
     logic [ADDR_BITS:0] wr_ahead, wr_step, wr_full;
@@ -45,7 +46,7 @@ module or25_async_fifo #(
         wr_store = wr_valid && wr_ready;
         wr_step  = wr_ahead ^ (wr_ahead >> 1);
         wr_full  = rd_gray_s2 ^ FULL;
-        wr_stop  = wr_rst || wr_waits || wr_ask || rd_ask_s2;
+        wr_stop  = wr_rst || wr_waits || wr_ask || rd_ask_s2 || rd_answer_s2;
         wr_clear = rd_ask_s2 || (wr_ask && rd_answer_s2);
     end
 
@@ -61,7 +62,8 @@ module or25_async_fifo #(
         rd_answer_s3 = 1'b0;
     end
     always @(posedge wr_clk) begin
-        {wr_answer, rd_ask_s2, rd_ask_s1} <= {rd_ask_s2, rd_ask_s1, rd_ask};
+        {rd_ask_s2, rd_ask_s1} <= {rd_ask_s1, rd_ask};
+        wr_answer <= rd_ask_s2 || (wr_answer && wr_rst);
         {rd_answer_s3, rd_answer_s2, rd_answer_s1} <= {rd_answer_s2, rd_answer_s1, rd_answer};
         // An answer to the last question must be gone before the next question
         if (wr_ask) wr_ask <= wr_rst || !rd_answer_s3;
@@ -94,7 +96,7 @@ module or25_async_fifo #(
         rd_take  = rd_valid && rd_ready;
         rd_step  = rd_ahead ^ (rd_ahead >> 1);
         rd_next  = rd_take ? rd_step : rd_gray;
-        rd_stop  = rd_rst || rd_waits || rd_ask || wr_ask_s2;
+        rd_stop  = rd_rst || rd_waits || rd_ask || wr_ask_s2 || wr_answer_s2;
         rd_clear = wr_ask_s2 || (rd_ask && wr_answer_s2);
         rd_data  = rd_q & {WIDTH{rd_valid}};
     end
@@ -110,7 +112,8 @@ module or25_async_fifo #(
         wr_answer_s3 = 1'b0;
     end
     always @(posedge rd_clk) begin
-        {rd_answer, wr_ask_s2, wr_ask_s1} <= {wr_ask_s2, wr_ask_s1, wr_ask};
+        {wr_ask_s2, wr_ask_s1} <= {wr_ask_s1, wr_ask};
+        rd_answer <= wr_ask_s2 || (rd_answer && rd_rst);
         {wr_answer_s3, wr_answer_s2, wr_answer_s1} <= {wr_answer_s2, wr_answer_s1, wr_answer};
         if (rd_ask) rd_ask <= rd_rst || !wr_answer_s3;
         else rd_ask <= (rd_rst || rd_waits) && !wr_answer_s2;
