@@ -69,6 +69,7 @@ module or25_cdr (
     logic [1:0] phase;
     logic       hold;
     logic [1:0] jog_left;
+    logic       idle, moving;      // jog_left is 0 or not, and hold is 0
     logic [4:0] acc;
     logic       acc_hi, acc_lo;    // acc is one vote away from a step
     logic       last_ui, seen_ui;
@@ -81,8 +82,8 @@ module or25_cdr (
 
     always_comb begin
         // jog doubles as "two steps left", so its state needs no write in the cycle before
-        free       = !hold && !jog && jog_left == 2'd0;
-        jogging    = !hold && (jog || jog_left != 2'd0);
+        free       = idle && !jog;
+        jogging    = moving || (jog && !hold);
         step_early = free && acc_lo && b_early;
         step_late  = free && acc_hi && b_late;
         step_up    = step_late || jogging;
@@ -131,19 +132,32 @@ module or25_cdr (
     logic [4:0] acc_sum;
     always_comb acc_sum = acc + {{4{b_early}}, b_early || b_late};
 
+    // idle and moving are looked ahead, so that the decision loop is short
+    logic       hold_next;
+    logic [1:0] jog_left_next;
+    always_comb begin
+        hold_next = step_up && phase == 2'd3;
+        if (jog) jog_left_next = hold ? 2'd2 : 2'd1;
+        else if (moving) jog_left_next = jog_left - 2'd1;
+        else jog_left_next = jog_left;
+    end
+
     always_ff @(posedge clk) begin
         if (rst) begin
             phase    <= 2'd2;
             hold     <= 1'b0;
             jog_left <= 2'd0;
+            idle     <= 1'b1;
+            moving   <= 1'b0;
             acc      <= 5'd0;
             acc_hi   <= 1'b0;
             acc_lo   <= 1'b0;
         end else begin
             phase <= step_up ? up : step_early ? down : phase;
-            hold  <= step_up && phase == 2'd3;
-            if (jog) jog_left <= hold ? 2'd2 : 2'd1;
-            else if (jogging) jog_left <= jog_left - 2'd1;
+            hold     <= hold_next;
+            jog_left <= jog_left_next;
+            idle     <= !hold_next && jog_left_next == 2'd0;
+            moving   <= !hold_next && jog_left_next != 2'd0;
 
             // Clearing in the cycle after the detector acted is in time: acc is not used then
             if (jog) begin
