@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
 
 import or25_sim  # noqa: F401  (puts or25_ref on the path)
 from or25_stim import (
@@ -214,6 +215,15 @@ class RingMonitorModel:
         )
 
 
+@dataclass(frozen=True)
+class Block:
+    """A control block as reported to the host. Bytes that may have any value are None."""
+
+    content: list[int | None]
+    crc_ok: bool | None
+    err_mask: int
+
+
 class BlockSyncChecker:
     """Checks a trace of or25_block_sync against Or25BlockSyncFsm.
 
@@ -311,6 +321,14 @@ class BlockSyncChecker:
         if fsm.frame_index == 0:
             self._undefined = set() if bmc_ok else {0}
 
+    def push(self, out: FrameLockOutput) -> Block | None:
+        """Take the result for a completed frame and return the block that it completes."""
+        self._bytes = list(out.frame.control_slice) if out.frame else [0, 0]
+        pre = MODEL_TO_PORT[out.preamble_type] if out.preamble_ok else PRE_NONE
+        self._frame(pre, int(out.bmc_ok), int(out.parity_ok))
+        block, self._block = self._block, None
+        return Block(*block) if block else None
+
     def _check_block(self, mask: int, crc_ok: int, where: str) -> None:
         assert self._block is not None, f"{where}: unexpected blk_valid"
         content, expected_ok, expected_mask = self._block
@@ -323,3 +341,40 @@ class BlockSyncChecker:
         assert mask == expected_mask, f"{where}: mask {mask:04x}, expected {expected_mask:04x}"
         if expected_ok is not None:
             assert crc_ok == expected_ok, f"{where}: crc_ok {crc_ok}, expected {expected_ok}"
+
+
+class Reception:
+    """What the whole receive path reports for a list of UIs, without the times.
+
+    frames: the results for completed frames. runs: the same, one list for each lock. blocks: the
+    control blocks. counters: with the names of PinHost.counters.
+    """
+
+    def __init__(
+        self, uis: Iterable[int], *, profile: FrameWireProfile = ASSUMED_FRAME_PROFILE,
+        control: ControlWireProfile = ASSUMED_WIRE_PROFILE, k_miss: int = 3, **thresholds: int,
+    ) -> None:
+        self.frames: list[FrameLockOutput] = []
+        self.runs: list[list[FrameLockOutput]] = [[]]
+        self.blocks: list[Block] = []
+        self.counters: Counter[str] = Counter()
+        lock = Or25FrameLockFsm(profile=profile, **thresholds)
+        sync = BlockSyncChecker(k_miss, control)
+        for out in filter(None, map(lock.push_ui, uis)):
+            block_locked = sync.fsm.block_locked
+            if out.frame_locked:
+                self.frames.append(out)
+                self.runs[-1].append(out)
+                self.counters["FRAME_ERRORS.low"] += not out.bmc_ok
+                self.counters["FRAME_ERRORS.high"] += out.bmc_ok and not out.parity_ok
+                block = sync.push(out)
+                if block:
+                    self.blocks.append(block)
+                    self.counters["BLOCK_COUNT.low"] += 1
+                    self.counters["BLOCK_COUNT.high"] += block.crc_ok is False
+            else:
+                self.runs.append([])
+                self.counters["LOCK_COUNT.low"] += 1
+                sync.fsm.step(False, None, bytes(2))
+            self.counters["LOCK_COUNT.high"] += block_locked and not sync.fsm.block_locked
+        self.runs = [run for run in self.runs if run]

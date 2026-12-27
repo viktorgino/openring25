@@ -204,6 +204,7 @@ The ports have the names in `hw/pins.pcf`. What the host sees is in `host_interf
 - `pll_lock` may drop for less than a cycle of `clk_host`. That resets `clk_sys` all the same, so the `clk_host` side of each crossing takes its reset from the reset of `clk_sys` and not from `pll_lock`. `CORE_STATUS.pll_locked` goes to 0 for at least one cycle.
 - After configuration the gateware sets up the `Si5351A` without help from the host. `clk_ref` then starts, the PLL locks, and the host sets `run`.
 - While `clk_ref` is missing, the registers work, and only the `clk_sys` side stands still. When it comes back, reception starts again without the host. The counters keep their values, the records are lost.
+- If the `Si5351A` loses its registers, for example after a dip of its supply, `clk_ref` stops and `pll_locked` goes to 0. The gateware itself notices the chip only at its next trim, and then sets `IRQ_STATUS.clock_fault` if the chip does not answer. To set up the chip at once, the host can write the other `CLOCK_CTRL.rate`, wait for `CLOCK_STATUS.ready = 1`, and write the old one.
 - A new `CLOCK_CTRL.rate` sets up the chip again. `CORE_STATUS.pll_locked` goes to 0 in between if `clk_ref` stops. The host may do this with `run = 1`.
 
 ### 3.2 Crossings Between the Clocks
@@ -247,7 +248,7 @@ All crossings are in `or25_top`, except those inside `or25_spi_slave`, `or25_rec
 | `fot_tx` | Section 2.7, with the role from `CORE_CTRL` through section 8.1. Dark while `rst = 1` and while the clock chip is not set up. |
 | `i2c_scl`, `i2c_sda` | Section 7.1. Open drain: pulled low or released, never driven high. |
 | `hspi_*` | `host_interface.md`. `hspi_miso` is driven only while `hspi_cs_n = 0`. |
-| `i2s_*` | Section 5.3. 0 while `rst = 1`. `i2s_sdin` passes one register before `or25_i2s`. |
+| `i2s_*` | Section 5.3. 0 while `rst = 1`; without `clk_sys` they keep their level. `i2s_sdin` passes one register before `or25_i2s`. |
 | `led_green_n` | 0 (on) while `CORE_STATUS.frame_locked = 1` |
 | `led_red_n` | 0 (on) while the PLL is locked and there is no light |
 | `uart_tx` | 1. `uart_rx` is not used. |

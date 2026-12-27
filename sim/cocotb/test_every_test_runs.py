@@ -22,7 +22,8 @@ def unreached(source: str) -> list[str]:
         for call in ast.walk(function):
             if isinstance(call, ast.Call) and ast.unparse(call.func) == "run":
                 given = {k.arg: ast.literal_eval(k.value) for k in call.keywords if k.arg == "prefix"}
-                prefixes.append(given.get("prefix", ""))
+                prefix = given.get("prefix", "")
+                prefixes += [prefix] if isinstance(prefix, str) else prefix
     return [name for name in tests if not name.startswith(tuple(prefixes))]
 
 

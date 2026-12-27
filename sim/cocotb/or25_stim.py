@@ -5,13 +5,18 @@ from __future__ import annotations
 
 import random
 from collections.abc import Iterator, Sequence
+from dataclasses import replace
 
 from or25_ref import (
     ASSUMED_FRAME_PROFILE,
+    ASSUMED_WIRE_PROFILE,
     BD_MIN,
+    CONTROL_BLOCK_FRAMES,
     FRAME_UIS,
+    ControlWireProfile,
     FrameControlStatus,
     FrameWireProfile,
+    Or25ControlBlock,
     Or25Frame,
     PreambleType,
     synthesize_quad_oversampled_stream,
@@ -65,6 +70,35 @@ def make_frame(pre_type: int, bd: int, data: bytes, status: int) -> Or25Frame:
 
 def random_frame(rng: random.Random, pre_type: int) -> Or25Frame:
     return make_frame(pre_type, rng.randrange(16), rng.randbytes(62), rng.getrandbits(7))
+
+
+def ring_frames(
+    rng: random.Random,
+    count: int,
+    *,
+    bds: Sequence[int] = (4, 6, 12, 15),
+    bad_crc: Sequence[int] = (),
+    profile: ControlWireProfile = ASSUMED_WIRE_PROFILE,
+) -> list[Or25Frame]:
+    """Frames with random content as on a running ring: every 16th begins a control block, with
+    a CRC that fits, but for the blocks in bad_crc. Whole blocks can be played again and again."""
+    frames = []
+    content = b""
+    for k in range(count):
+        block, index = divmod(k, CONTROL_BLOCK_FRAMES)
+        if index == 0:
+            message = Or25ControlBlock(
+                target_addr=rng.getrandbits(16), source_addr=rng.getrandbits(16),
+                msg_type=rng.randrange(256), data=rng.randbytes(17), ack=rng.getrandbits(16),
+                arbitration=rng.randbytes(4), profile=profile,
+            )
+            if block in bad_crc:
+                message = replace(message, crc_override=message.crc ^ 1 << rng.randrange(16))
+            content = message.pack()
+        data = rng.randbytes(60) + content[2 * index : 2 * index + 2]
+        pre = PRE_FRAME if index else PRE_BLOCK
+        frames.append(make_frame(pre, rng.choice(bds), data, rng.getrandbits(7)))
+    return frames
 
 
 def encode_frames(
