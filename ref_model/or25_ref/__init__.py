@@ -1,6 +1,13 @@
 # SPDX-License-Identifier: MIT
 """OpenRing25 clean-room golden Python reference model package."""
 
+from .audio import (
+    AUDIO_SLOTS,
+    Or25FrameBuffer,
+    SlotMap,
+    extract_slots,
+    place_slots,
+)
 from .bmc import (
     PREAMBLE_WAVEFORMS,
     Or25BmcViolationError,
@@ -14,6 +21,7 @@ from .bmc import (
     encode_preamble,
     match_preamble,
 )
+from .capture import CaptureFilter, block_record, capture_record
 from .cdr import (
     FrameLockOutput,
     FrameLockState,
@@ -21,6 +29,14 @@ from .cdr import (
     Or25FrameLockFsm,
     Or25QuadCdr,
     synthesize_quad_oversampled_stream,
+)
+from .clock import (
+    ClockLoopState,
+    ClockRate,
+    LoopGains,
+    Or25ClockLoop,
+    feedback_registers,
+    setup_writes,
 )
 from .control import (
     ADDRESS_MAP,
@@ -48,7 +64,9 @@ from .control import (
     crc16_ccitt_false,
     delivery_result,
 )
+from .forward import filler_frame, forward_frame
 from .frame import (
+    ASSUMED_FRAME_PROFILE,
     BD_MAX,
     BD_MIN,
     BD_STARTUP,
@@ -59,17 +77,21 @@ from .frame import (
     SHARED_PAYLOAD_BYTES,
     SHARED_PAYLOAD_QUADLETS,
     FrameControlStatus,
+    FrameWireProfile,
     Or25Frame,
     Or25FrameError,
     Or25ParityError,
     compute_frame_parity,
 )
+from .pfd import Or25PhaseDetector, PhaseDetectorOutput, slip_to_ppm, wrap_phase
 from .ring import LOCK_STABLE_FRAMES, Or25RingMonitor
 from .spec_loader import DEFAULT_FRAME_SPEC_PATH, load_frame_format_spec
 
 __all__ = [
     "ADDRESS_MAP",
+    "ASSUMED_FRAME_PROFILE",
     "ASSUMED_WIRE_PROFILE",
+    "AUDIO_SLOTS",
     "BD_MAX",
     "BD_MIN",
     "BD_STARTUP",
@@ -92,6 +114,7 @@ __all__ = [
     "AckState",
     "AddressClass",
     "BlockSyncState",
+    "CaptureFilter",
     "ControlMsgType",
     "ControlWireProfile",
     "Crc16Params",
@@ -99,6 +122,7 @@ __all__ = [
     "FrameControlStatus",
     "FrameLockOutput",
     "FrameLockState",
+    "FrameWireProfile",
     "NodeAddresses",
     "Or25BlockSyncFsm",
     "Or25BmcViolationError",
@@ -108,23 +132,41 @@ __all__ = [
     "Or25CrcError",
     "Or25DigitalPiLoop",
     "Or25Frame",
+    "Or25FrameBuffer",
     "Or25FrameError",
     "Or25FrameLockFsm",
     "Or25ParityError",
+    "Or25PhaseDetector",
     "Or25PreambleError",
     "Or25QuadCdr",
     "Or25RingMonitor",
+    "PhaseDetectorOutput",
     "PreambleType",
+    "SlotMap",
+    "block_record",
     "bmc_decode_bytes",
     "bmc_decode_uis",
     "bmc_encode_bits",
     "bmc_encode_bytes",
+    "capture_record",
     "classify_address",
     "compute_frame_parity",
     "crc16_ccitt_false",
     "delivery_result",
     "encode_preamble",
+    "extract_slots",
+    "filler_frame",
+    "forward_frame",
     "load_frame_format_spec",
     "match_preamble",
+    "place_slots",
+    "slip_to_ppm",
     "synthesize_quad_oversampled_stream",
+    "wrap_phase",
+    "ClockLoopState",
+    "ClockRate",
+    "LoopGains",
+    "Or25ClockLoop",
+    "feedback_registers",
+    "setup_writes",
 ]

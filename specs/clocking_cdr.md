@@ -2,7 +2,7 @@
 # OpenRing25 Clocking, Digital CDR, and Timing Recovery Specification (`or25_cdr`)
 
 **Document ID:** `OR25-SPEC-CDR-001`  
-**Revision:** `1.7.0`  
+**Revision:** `1.10.0`  
 **Status:** Baseline Clean-Room Specification  
 
 ## 1. Scope and Compatibility
@@ -22,7 +22,7 @@ This document describes how OpenRing25 recovers and generates clocks. Unless mar
 Lattice `iCE40UP5K-SG48` fabric logic closes timing reliably at $\ge 49.152\ \text{MHz}$ (`nextpnr-ice40 --freq 49.152`), whereas running full CDR and framing logic at $196.608\ \text{MHz}$ ($4\times$ UI rate) is infeasible on iCE40 fabric. OpenRing25 achieves **$4\times$ oversampling per UI ($8\times$ per data bit)** while keeping 100% of core logic in the **$1\times$ UI fabric clock domain (`clk_sys` = $49.152\ \text{MHz}$ max)** by combining the iCE40 internal PLL with the hardware Double-Data-Rate (DDR) `SB_IO` input flip-flops:
 
 1. **Reference Input (`clk_ref`):** $512 \cdot f_s$ ($24.5760\ \text{MHz}$ at $48.0\ \text{kHz}$; $22.5792\ \text{MHz}$ at $44.1\ \text{kHz}$) — or $256 \cdot f_s$ ($12.2880\ \text{MHz}$ / $11.2896\ \text{MHz}$) — supplied by a local crystal (Timing Master / Sniffer), pullable VCXO, or `Si5351A` clock synthesizer (Timing Slave).
-2. **PLL High-Speed DDR IO Clock (`clk_fast` = $2048 \cdot f_s$):** $98.3040\ \text{MHz}$ ($48.0\ \text{kHz}$) or $90.3168\ \text{MHz}$ ($44.1\ \text{kHz}$). Drives **only** the `FOT_RX` `SB_IO` DDR `INPUT_CLK` (and optional `FOT_TX` DDR `OUTPUT_CLK`) plus a 4-FF 1:2 IO gearbox register adjacent to the IO tile.
+2. **PLL High-Speed DDR IO Clock (`clk_fast` = $2048 \cdot f_s$):** $98.3040\ \text{MHz}$ ($48.0\ \text{kHz}$) or $90.3168\ \text{MHz}$ ($44.1\ \text{kHz}$). Drives **only** the I/O part: the DDR cells of `fot_rx`, `fot_tx` and the test copy `rx_test`, the 1:2 gearbox registers behind `fot_rx`, and the few registers in front of the two outputs.
 3. **DDR Pin Sampling ($4096 \cdot f_s$ effective sample rate):** `SB_IO` configured in DDR registered input mode (`PIN_TYPE = 6'b000000`) captures `D_IN_0` on the rising edge and `D_IN_1` on the falling edge of `clk_fast`, yielding $2 \times 98.3040\ \text{MHz} = 196.6080\ \text{MSa/s}$ ($0.25\ \text{UI} = 5.086\ \text{ns}$ resolution).
 4. **Main Fabric Clock (`clk_sys` = $1024 \cdot f_s = \text{clk\_fast} / 2$):** $49.1520\ \text{MHz}$ ($48.0\ \text{kHz}$) or $45.1584\ \text{MHz}$ ($44.1\ \text{kHz}$), phase-aligned to `clk_fast` via `SB_PLL40_2F_CORE`/`PAD` (`PLLOUT_SELECT_PORTA = "GENCLK"`, `PLLOUT_SELECT_PORTB = "GENCLK_HALF"`) or `SB_PLL40_CORE` + synchronous $\div 2$ FF routed onto a dedicated `SB_GB` global clock buffer. Every `clk_sys` cycle delivers a chronologically ordered 4-sample vector `rx_q[3:0] = {s0, s1, s2, s3}` to the fabric CDR.
 
@@ -38,7 +38,7 @@ flowchart LR
     REF["VCXO / Si5351A / XO\nclk_ref = 512*fs\n(24.576 / 22.5792 MHz)"]
     PLL["iCE40 SB_PLL40_2F\nVCO = 786.432 / 722.5344 MHz"]
     IO["FOT_RX SB_IO (DDR)\nRising + Falling Edges\n196.608 / 180.6336 MSa/s"]
-    GBX["1:2 IO Gearbox\n(4 FFs only)"]
+    GBX["1:2 IO Gearbox\n(few FFs only)"]
     CDR["4x Oversampling CDR,\nFrame Lock & Link Logic\n(clk_sys: 49.152 / 45.1584 MHz)"]
 
     REF --> PLL
@@ -243,8 +243,13 @@ flowchart LR
 
 1. **Combined Frequency-Aided Phase Error ($e_\phi[n]$):**
    - A local free-running modulo-1024 reference counter `local_ui_cnt` increments once per `clk_sys` cycle.
-   - Whenever the RX Frame Lock FSM hits `ui_cnt == 7` (once per recovered frame $n$ at rate $f_s$), the phase detector captures the signed modulo-1024 phase difference wrapped to $[-512, +511]$ UIs, augmented during pull-in by the cumulative net CDR quarter-UI slip count (`count(step == 3) - count(step == 5)`) so frequency errors up to $\pm 1100\ \text{ppm}$ must pull in monotonically without cycle-slip ambiguity:
+   - Whenever the RX Frame Lock FSM hits `ui_cnt == 7` while locked (once per recovered frame $n$ at rate $f_s$), the phase detector captures the signed phase difference, wrapped to $[-512, +511]$ UIs:
      $$e_\phi[n] = \text{wrap}_{[-512, +511]}(\text{target\_offset} - \text{local\_ui\_cnt}[n])$$
+     A positive value means that the ring is ahead of the local clock or faster, so the local clock must speed up.
+   - **Slip count.** The wrapped phase error alone is ambiguous while the clocks are far apart. The detector therefore also reports the net number of quarter-UI steps of the CDR, `count(step == 3) - count(step == 5)`, over a window of `slip_frames` recovered frames. The two late steps of the wrong-phase detector (section 3.1, item 4) are not counted, because they do not come from a frequency offset. The offset of the ring from the local clock is $\text{slip} \cdot 0.25 / (1024 \cdot \text{slip\_frames})$. With the default of 1024 frames (about $21\ \text{ms}$ at $48\ \text{kHz}$) one step is $0.24\ \text{ppm}$, and $1100\ \text{ppm}$ gives about $4600$ steps. The result is a signed 16-bit value that saturates at $\pm 32767$.
+   - The first `ui_cnt == 7` after frame lock opens the first window. Loss of frame lock discards the running window.
+   - **Align.** On request, the detector moves `local_ui_cnt` at the next `ui_cnt == 7` so that the phase error becomes 0. A TimingSlave uses this once, after it has corrected the frequency and before it opens its bypass (section 6.2).
+   - **Settled.** The output is set while $|e_\phi|$ has stayed below `settle_limit` for at least `settle_frames` frames in a row (defaults in section 6.2). Loss of frame lock clears it.
    - `target_offset` centers the local TX frame launch point at the midpoint of the RX-to-TX elastic buffer.
 2. **Discrete-Time PI Controller (Updated at $f_s$, $48.0\ \text{kHz}$ or $44.1\ \text{kHz}$):**
    $$I[n] = \text{clamp}\!\left(I[n - 1] + K_i \cdot e_\phi[n],\ I_{\min},\ I_{\max}\right)$$
@@ -280,6 +285,53 @@ flowchart LR
 | Output divider for $1024 \cdot f_s$ (optional second output) | $18$ | $18$ |
 | Internal crystal load, register 183 | 8 pF, set by firmware | 8 pF, set by firmware |
 | Tuning step, one count of $b$ | $0.0308\ \text{ppm}$ | $0.0283\ \text{ppm}$ |
+
+### 5.3 Set-Up of the `Si5351A` and Loop of a TimingSlave
+
+Model: `ref_model/or25_ref/clock.py`. All arithmetic is on integers, so the gateware gives the same numbers. The control value is the **trim**: a signed number of counts of $b$, positive for a faster clock, at most $\pm 60\,000$ (about 1700 ppm at 48 kHz).
+
+**Set-up.** The chip's I2C address is `0x60` (`SOURCED` `SI5351` Fig. 6). After power-on, read register 0 until bit 7 is 0 (`SOURCED` `AN619` p. 13). Then write in this order, which follows the published procedure:
+
+| Register | Value | Meaning | Source |
+| :---: | :--- | :--- | :--- |
+| 3 | `0xFF` | All outputs off | `SOURCED` `SI5351` Fig. 10 |
+| 16 to 23 | `0x80` each | Output drivers off | `SOURCED` `SI5351` Fig. 10 |
+| 15 | `0x00` | Both PLLs use the crystal | `SOURCED` `AN619` p. 18 |
+| 183 | `0x92` | Crystal load 8 pF | `SOURCED` `AN619` p. 60 |
+| 149 | `0x00` | No spread spectrum | `SOURCED` `AN619` p. 53 |
+| 26 to 33 | From the feedback divider and the trim | PLL A | `SOURCED` `AN619` p. 3 (equations) |
+| 42 to 49 | $P_1 = 4096$, $P_2 = 0$, $P_3 = 1$ | Output divider 36 | `DERIVED` `AN619` p. 5 |
+| 16 | `0x4F` | `CLK0` from PLL A, integer divider, 8 mA | `ORIGINAL` choice from `AN619` p. 19 |
+| 177 | `0xAC` | Reset both PLLs | `SOURCED` `SI5351` Fig. 10 |
+| 3 | `0xFE` | `CLK0` on | `SOURCED` `AN619` p. 17 |
+
+A new trim writes registers 26 to 33 in one transfer, without a PLL reset. **To check on the board:** whether this causes phase jumps.
+
+**Loop.** It takes the slip count with `slip_frames` $= 1024$, and the sum of $e_\phi$ over 128 frames, which gives an update rate of 345 Hz at 44.1 kHz and 375 Hz at 48 kHz.
+
+**Source:** `ORIGINAL`
+
+| State | Meaning | Next state |
+| :--- | :--- | :--- |
+| `MANUAL` | The host sets the trim | `MEASURE`, once the loop is switched on and there is frame lock |
+| `HOLD` | No frame lock. The trim stays. | `MEASURE` at frame lock |
+| `MEASURE` | Trim frozen, waiting for a slip count from a window that lies completely in this state | `FAST`, after the trim was corrected by the slip count |
+| `FAST` | First wait one update for the new clock, request an alignment, and skip one more update. Then wide loop. | `TRACK` after 16 updates in a row below 4 UIs |
+| `TRACK` | Narrow loop | `FAST` from a mean error of 4 UIs on |
+
+- `FAST` and `TRACK` go back to `MEASURE` when the mean error reaches 10 UIs, which is still inside the range of the forwarding buffer (`gateware.md` section 4.4).
+- With $\Sigma e$ the sum over 128 frames: $I \mathrel{+}= \Sigma e \cdot 2^{k_i - 15}$ and $\text{trim} = I + \Sigma e \cdot 2^{k_p - 7}$, both limited to the trim range.
+- One slip step is $8640 / 1024$ counts of trim at 48 kHz and $7938 / 1024$ at 44.1 kHz.
+
+**Source:** `ORIGINAL` gains, `DERIVED` results from a simulation of the model
+
+| Setting | Wide loop | Narrow loop |
+| :--- | :---: | :---: |
+| $k_p$, $k_i$ | 7, 10 | 6, 5 |
+| $-3\ \text{dB}$ corner | about 30 Hz | 20 Hz |
+| Peaking of the jitter transfer | Not relevant, used for a short time | 0.06 dB |
+
+Results of the simulation: from frame lock to `settled` it takes 34 ms at 48 kHz for every offset up to 1100 ppm, and at most 50 ms at 44.1 kHz, well below $t_{\text{WaitNodes}}$. A sudden change of the ring frequency by up to 30 ppm moves the phase by at most 10 UIs. These figures replace the estimates for a narrow loop alone in section 6.2. The simulation has no jitter of the `Si5351A` and no phase jumps from its registers.
 
 ---
 
@@ -318,4 +370,4 @@ All local synchronous audio clocks are generated by synchronous integer division
    - While the held boundary descriptor (`phy_layer.md` section 6.4) is below 6 or unknown, which includes loss of frame lock, the I2S/TDM clocks keep running and the data output is 0. The buffer is emptied, and filled to 2 frames again before output resumes.
 4. **Host SPI/QSPI Asynchronous & Sniffer Packet FIFOs (`iCE40UP5K` SPRAM):**
    - In `OR25_ROLE_PASSIVE_SNIFFER` or high-throughput async mode, `iCE40UP5K` provides four $256\text{-Kb}$ (`32 KB`) `SB_SPRAM256KA` blocks ($128\ \text{KB}$ total).
-   - Allocating `32 KB` (`512` complete 64-byte frames) to RX Sniffer/Async buffering absorbs up to **$10.67\ \text{ms}$** of host SPI interrupt/DMA service latency at full $48.0\ \text{kHz}$ line rate without dropping a single frame.
+   - Two of them side by side hold the capture records of `gateware.md` section 5.6: `64 KB`, or `963` complete frames of 17 words. That covers $20\ \text{ms}$ of delay in the host at $48.0\ \text{kHz}$ (`DERIVED`). A host that wants every byte of every frame must read $26.1\ \text{Mbit/s}$ (`DERIVED`), which is more than a single-bit SPI at 25 MHz can carry. It must leave out a part of the frame, or read with more data lines.

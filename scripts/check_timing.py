@@ -4,7 +4,8 @@
 nextpnr --freq applies one frequency to every clock without its own constraint, so
 clk_fast would pass at 49.152 MHz. The PLL outputs only get their real constraints when
 hw/pins.pcf has a set_frequency line for the PLL input. nextpnr also prints the delay
-between clk_fast and clk_sys without checking it. This script closes both gaps.
+between clk_fast and clk_sys without checking it. And it takes the internal oscillator as
+exactly 24 MHz, although that can be 20 % faster. This script closes these gaps.
 
 Usage: python3 scripts/check_timing.py build/timing.json
 """
@@ -19,6 +20,9 @@ from typing import Any
 # specs/clocking_cdr.md section 2, at fs = 48 kHz
 CLK_SYS_MHZ = 49.152
 CLK_FAST_MHZ = 98.304
+# specs/gateware.md section 3.1: clk_host comes from the internal oscillator, 24 MHz +-20 %
+CLK_HOST_NOMINAL_MHZ = 24.0
+CLK_HOST_MHZ = 28.8
 # nextpnr rounds clock periods to whole picoseconds at each PLL step
 TOLERANCE = 0.001
 
@@ -42,6 +46,12 @@ def find_problems(report: dict[str, Any]) -> list[str]:
 
     fast = _clocks_at(fmax, CLK_FAST_MHZ)
     system = _clocks_at(fmax, CLK_SYS_MHZ)
+    problems += [
+        f"clock '{name}' reaches {fmax[name]['achieved']:.2f} MHz, needs {CLK_HOST_MHZ} MHz, the "
+        "highest frequency of the internal oscillator (clk_host)"
+        for name in sorted(_clocks_at(fmax, CLK_HOST_NOMINAL_MHZ))
+        if CLK_HOST_NOMINAL_MHZ <= fmax[name]["achieved"] < CLK_HOST_MHZ
+    ]
     for label, mhz, found in (
         ("clk_sys", CLK_SYS_MHZ, system),
         ("clk_fast", CLK_FAST_MHZ, fast),

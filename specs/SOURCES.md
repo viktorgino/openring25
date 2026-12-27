@@ -48,7 +48,7 @@ Rules:
 | `US8311174` | Xilinx patent, <https://patents.google.com/patent/US8311174B1/en> | Biphase units, frame and block synchronisation |
 | `AFBR` | Broadcom AFBR-1012/AFBR-2012 MOST transmitter and receiver data sheet, <https://static.datasheets.com/doc/6530861-broadcom-afbr-2012-ds.pdf> | MOST25 optical levels and signal timing, ratings of the transceiver on the Phase 2 board |
 | `AES3` | AES3 / IEC 60958 preambles, <https://en.wikipedia.org/wiki/AES3> | Origin of the assumed `ALT` preamble. Not a MOST source. |
-| `ICE40UP` | Lattice iCE40 UltraPlus Family Data Sheet, FPGA-DS-02008-2.0 | PLL limits |
+| `ICE40UP` | Lattice iCE40 UltraPlus Family Data Sheet, FPGA-DS-02008-2.0 | Limits of the PLL and the oscillator |
 | `TE108` | TE Connectivity product specification 108-94198, Rev. B, 06/2013, *Pigtail for MOST with Avago ODIN CM FOT* | Ratings of the transceiver on the Phase 2 board |
 | `TE114` | TE Connectivity application specification 114-18997, Rev. A3, 10/2011, for the same family | Its pins, mounting and soldering |
 | `TECD` | TE Connectivity customer drawing C-2141577, Rev. B2, 10/2017, *Micropigtail with AVAGO CM Elements / POF* | Which Avago parts the transceiver contains, its dimensions and hole pattern |

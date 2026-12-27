@@ -45,7 +45,7 @@ Files that cannot hold comments, such as KiCad files, carry the header in a side
 
 Open this repository in a VS Code Dev Container (`.devcontainer/devcontainer.json`) for a reproducible toolchain including:
 
-- **FPGA / HDL:** `yosys`, `nextpnr-ice40`, `icestorm`, `verilator`, `sby` (SymbiYosys), `yices2`, `z3`, `iverilog` (via pinned `oss-cad-suite`)
+- **FPGA / HDL:** `yosys`, `nextpnr-ice40`, `icestorm`, `verilator`, `sby` (SymbiYosys), `yices2`, `z3` (via pinned `oss-cad-suite`), and Ubuntu's `iverilog` for the Cocotb tests
 - **Python / Verification:** `pytest`, `pytest-cov`, `cocotb`, `peakrdl`, `peakrdl-regblock`, `peakrdl-cheader`, `pyyaml`
 - **Hardware:** `kicad` / `kicad-cli`
 - **C++20 Driver:** `cmake`, `ninja`, `g++`, `clang++`
@@ -58,6 +58,6 @@ Every pull request and push to `main` runs the automated verification gates defi
 2. Python golden model (`pytest` with >= 95% coverage)
 3. PeakRDL register map sync (`scripts/gen_regs.py --check`) and tests of the gate scripts
 4. RTL lint (`verilator --lint-only -Wall`), Cocotb simulation, and SymbiYosys formal proofs
-5. iCE40UP5K synthesis & timing closure (`yosys` + `nextpnr-ice40`, with `clk_sys` at 49.152 MHz and `clk_fast` at 98.304 MHz checked by `scripts/check_timing.py`)
+5. iCE40UP5K synthesis & timing closure (`yosys` + `nextpnr-ice40`, with `clk_sys` at 49.152 MHz, `clk_fast` at 98.304 MHz and `clk_host` at 28.8 MHz checked by `scripts/check_timing.py`)
 6. Hardware: generated schematic up to date and matching `hw/pins.pcf` (`hw/kicad/gen/board.py`), KiCad ERC, netlist check & PCB DRC (`kicad-cli`)
 7. C++20 driver build & CTest suite

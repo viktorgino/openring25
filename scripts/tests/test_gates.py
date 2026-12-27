@@ -5,13 +5,17 @@ from __future__ import annotations
 
 import copy
 import importlib.util
+import json
 import pathlib
+import subprocess
+import sys
 from types import ModuleType
 from typing import Any
 
 import pytest
 
 SCRIPTS = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(SCRIPTS))  # some scripts import others
 
 
 def _load(name: str) -> ModuleType:
@@ -22,9 +26,11 @@ def _load(name: str) -> ModuleType:
     return module
 
 
+build_fpga = _load("build_fpga")
 check_spdx = _load("check_spdx")
 check_timing = _load("check_timing")
 gen_regs = _load("gen_regs")
+rtl_sources = _load("rtl_sources")
 
 
 # --- check_spdx ---------------------------------------------------------------------
@@ -137,6 +143,63 @@ def test_timing_limits_the_path_between_the_two_clocks(
     assert (problems == []) is ok
 
 
+@pytest.mark.parametrize(("achieved", "ok"), [(23.9, False), (24.1, False), (28.7, False), (28.9, True)])
+def test_timing_allows_for_the_tolerance_of_the_internal_oscillator(achieved: float, ok: bool) -> None:
+    report = _report()
+    report["fmax"]["h"] = {"achieved": achieved, "constraint": 24.0004}
+    assert len(check_timing.find_problems(report)) == (0 if ok else 1)
+
+
+# --- build_fpga ---------------------------------------------------------------------
+
+
+@pytest.fixture
+def placements(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> dict[tuple[int, int], Any]:
+    """Results for (ALLOW_TX, seed) of a pretended nextpnr: exit code and report or None."""
+    results: dict[tuple[int, int], Any] = {}
+
+    def run(command: list[str], **_: Any) -> subprocess.CompletedProcess[str]:
+        if command[0] == "yosys":
+            return subprocess.CompletedProcess(command, 0)
+        asc = tmp_path / command[command.index("--asc") + 1]
+        allow_tx, seed = int(asc.stem[-1]), int(command[command.index("--seed") + 1])
+        assert command[command.index("--freq") + 1] == "49.152"
+        code, report = results.get((allow_tx, seed), (0, _report()))
+        asc.write_text(f"seed {seed}")
+        if report is not None:
+            (tmp_path / command[command.index("--report") + 1]).write_text(json.dumps(report))
+        return subprocess.CompletedProcess(command, code, stderr="")
+
+    monkeypatch.setattr(build_fpga.subprocess, "run", run)
+    return results
+
+
+def test_build_takes_the_first_seed_that_meets_timing(
+    tmp_path: pathlib.Path, placements: dict[tuple[int, int], Any]
+) -> None:
+    slow = _report(f_to_s_ns=11.0)  # nextpnr itself does not see this
+    placements.update({(1, 1): (0, slow), (1, 2): (1, _report())})
+    assert build_fpga.main([], root=tmp_path) == 0
+    assert (tmp_path / "build" / "or25_tx0.asc").read_text() == "seed 1"
+    assert (tmp_path / "build" / "or25_tx1.asc").read_text() == "seed 3"
+
+
+def test_build_fails_and_leaves_no_bitstream_if_no_seed_meets_timing(
+    tmp_path: pathlib.Path, placements: dict[tuple[int, int], Any]
+) -> None:
+    placements.update({(0, seed): (0, _report(fast_constraint=49.152)) for seed in (1, 2)})
+    assert build_fpga.main(["--seeds", "2"], root=tmp_path) == 1
+    assert not (tmp_path / "build" / "or25_tx0.asc").exists()
+
+
+def test_build_fails_without_a_report(
+    tmp_path: pathlib.Path, placements: dict[tuple[int, int], Any]
+) -> None:
+    assert build_fpga.main([], root=tmp_path) == 0  # must not take this run's reports
+    placements[0, 1] = (1, None)
+    assert build_fpga.main([], root=tmp_path) == 1
+
+
 # --- gen_regs -----------------------------------------------------------------------
 
 RDL_TEXT = """// SPDX-License-Identifier: Apache-2.0
@@ -156,6 +219,22 @@ def regs_repo(tmp_path: pathlib.Path) -> pathlib.Path:
     (tmp_path / "rdl").mkdir()
     (tmp_path / gen_regs.RDL).write_text(RDL_TEXT)
     return tmp_path
+
+
+def test_generated_rtl_is_made_acceptable_for_all_tools() -> None:
+    block = "always_comb begin\n    automatic logic [1:0] a;\n    automatic logic b;\n"
+    good = block + "    a = x.c;\n    b = '0;\n    if (b) a = a + 1;\nend\n"
+    assert gen_regs._for_all_tools(good) == good.replace("automatic ", "")
+    assert gen_regs._for_all_tools("typedef struct {\n") == "typedef struct packed {\n"
+    assert gen_regs._for_all_tools("    a_b1: assert(x)\n") == "    assert(x)\n"
+    for bad in (
+        block + "    a = b;\n    b = '0;\nend\n",  # b is read first
+        block + "    a = a + 1;\n    b = '0;\nend\n",
+        block + "    if (c) a = '0;\n    b = '0;\nend\n",
+        block.replace("logic b", "int b") + "    a = '0;\nend\n",
+    ):
+        with pytest.raises(ValueError):
+            gen_regs._for_all_tools(bad)
 
 
 def test_regs_check_without_rdl(tmp_path: pathlib.Path) -> None:
@@ -197,3 +276,17 @@ def test_regs_check_finds_missing_stale_and_extra_files(
     rdl = regs_repo / gen_regs.RDL
     rdl.write_text(RDL_TEXT.replace("enable[0:0]", "enable[1:0]"))
     assert check() == 1
+
+
+# --- rtl_sources --------------------------------------------------------------------
+
+
+def test_rtl_sources_puts_packages_first(tmp_path: pathlib.Path) -> None:
+    for name in ("host/generated/or25_regs.sv", "host/generated/or25_regs_pkg.sv", "or25_pkg.sv",
+                 "phy/or25_cdr.sv", "phy/notes.txt"):
+        path = tmp_path / "rtl" / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.touch()
+    names = [p.relative_to(tmp_path / "rtl").as_posix() for p in rtl_sources.rtl_sources(tmp_path)]
+    assert names == ["host/generated/or25_regs_pkg.sv", "or25_pkg.sv",
+                     "host/generated/or25_regs.sv", "phy/or25_cdr.sv"]

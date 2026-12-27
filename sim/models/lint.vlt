@@ -1,0 +1,9 @@
+// SPDX-License-Identifier: Apache-2.0
+// The files in sim/models are simulation stand-ins for iCE40 cells and never become hardware.
+// Lint reads them only for their ports, so warnings about them do not matter.
+// The register files come from PeakRDL-regblock, which declares signals that a map may not need.
+// Do not add entries for other files in rtl/.
+`verilator_config
+lint_off -file "*sim/models/ice40*"
+lint_off -rule UNUSEDSIGNAL -file "*rtl/host/generated/*"
+lint_off -rule UNUSEDPARAM -file "*rtl/host/generated/*"

@@ -1,0 +1,50 @@
+# SPDX-License-Identifier: Apache-2.0
+# Formal proof for the two FIFOs of rtl/channels. Run it from the top of the repository:
+#   sby -f sim/formal/fifo_proof.sby
+#
+# async_order, async_space and record_order hold for all times (PDR, no limit of the steps).
+# record_steps looks at the first 96 steps after reset, which leaves room for 11 write events, because
+# the same proof without a limit does not end in a useful time. *_cover shows that the assumptions
+# still allow a FIFO that is full, wraps around, drops records and so on, so that the proofs are
+# not empty.
+
+[tasks]
+async_order async prove order
+async_space async prove space
+async_cover async cover
+record_order record prove order
+record_steps record steps
+record_cover record cover
+
+[options]
+prove: mode prove
+steps: mode bmc
+cover: mode cover
+async: multiclock on
+async_cover: depth 80
+record_steps: depth 96
+record_cover: depth 240
+
+[engines]
+# -l takes back the option -l of sby, which gives each property a slice of time. Without the slices
+# the proofs end sooner. -n -c is a stronger generalisation.
+prove: abc scorr; dc2; pdr -l -n -c
+steps: abc scorr; dc2; bmc3
+cover: smtbmc --nomem yices
+
+[script]
+order: read -define ORDER
+space: read -define SPACE
+steps: read -define STEPS
+cover: read -define COVER
+async: read -formal -sv or25_async_fifo.sv async_fifo_props.sv
+async: prep -flatten -top async_fifo_props
+record: read -formal -sv or25_record_writer.sv or25_record_fifo.sv record_fifo_props.sv
+record: prep -flatten -top record_fifo_props
+
+[files]
+async: rtl/channels/or25_async_fifo.sv
+async: sim/formal/async_fifo_props.sv
+record: rtl/channels/or25_record_writer.sv
+record: rtl/channels/or25_record_fifo.sv
+record: sim/formal/record_fifo_props.sv

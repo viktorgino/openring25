@@ -49,6 +49,30 @@ def _split_payload(bd: int, shared: bytes) -> dict[str, bytes]:
     return {"sync_payload": shared[: 4 * bd], "async_payload": shared[4 * bd :]}
 
 
+def _reverse_bits(value: int, width: int) -> int:
+    return int(f"{value:0{width}b}"[::-1], 2)
+
+
+@dataclass(frozen=True)
+class FrameWireProfile:
+    """Frame details that no public source settles, specs/SOURCES.md section 3. ASSUMED.
+
+    msb_first: order of the bits inside the boundary descriptor, each byte and the status
+    field. The parity bit is the last bit of the frame in both orders.
+    parity_covers_bd: whether the parity bit covers the boundary descriptor.
+    """
+
+    msb_first: bool = True
+    parity_covers_bd: bool = True
+
+    def order(self, value: int, width: int) -> int:
+        """Convert a field between its value and the bits as sent, first bit on top."""
+        return value if self.msb_first else _reverse_bits(value, width)
+
+
+ASSUMED_FRAME_PROFILE: FrameWireProfile = FrameWireProfile()
+
+
 @dataclass(frozen=True)
 class FrameControlStatus:
     """7-bit frame_control_status field located at Byte 63 bits [7:1]."""
@@ -96,8 +120,10 @@ def compute_frame_parity(
     shared_payload_60: bytes,
     control_slice_2: bytes,
     status_7bit: int,
+    *,
+    covers_bd: bool = True,
 ) -> int:
-    """Compute even parity over all 507 non-preamble data/status bits (wire_bits 4..510)."""
+    """Compute even parity over wire bits 4..510, or 8..510 if covers_bd is False."""
     _check_boundary_descriptor(boundary_descriptor)
     if (
         len(shared_payload_60) != SHARED_PAYLOAD_BYTES
@@ -110,7 +136,7 @@ def compute_frame_parity(
     if isinstance(status_7bit, bool) or not (0 <= status_7bit <= 0x7F):
         raise ValueError(f"status_7bit must be in [0x00, 0x7F], got {status_7bit!r}")
 
-    parity = boundary_descriptor.bit_count() & 1
+    parity = boundary_descriptor.bit_count() & 1 if covers_bd else 0
     for byte_val in shared_payload_60:
         parity ^= byte_val.bit_count() & 1
     for byte_val in control_slice_2:
@@ -239,14 +265,27 @@ class Or25Frame:
             status=FrameControlStatus.from_u7(status_u7),
         )
 
-    def encode_uis(self, prev_ui: int = 0) -> tuple[list[int], int]:
+    def encode_uis(
+        self, prev_ui: int = 0, *, profile: FrameWireProfile = ASSUMED_FRAME_PROFILE
+    ) -> tuple[list[int], int]:
         """Encode frame into 1024 physical UIs (8-UI preamble + 1016 BMC UIs)."""
-        raw_64 = self.to_logical_bytes()
-        assert self.preamble is not None  # Checked by to_logical_bytes
+        if self.preamble is None:
+            raise Or25PreambleError("Cannot encode a frame with an unrecognized preamble")
+        status = self.status.to_u7()
+        parity = compute_frame_parity(
+            self.boundary_descriptor,
+            self.shared_payload,
+            self.control_slice,
+            status,
+            covers_bd=profile.parity_covers_bd,
+        )
+        bd = profile.order(self.boundary_descriptor, 4)
+        tail = bytes(profile.order(b, 8) for b in self.shared_payload + self.control_slice)
+        tail += bytes([(profile.order(status, 7) << 1) | parity])
         pre_wf, p = encode_preamble(self.preamble, prev_ui=prev_ui)
-        bd_bits = [(self.boundary_descriptor >> shift) & 1 for shift in range(3, -1, -1)]
+        bd_bits = [(bd >> shift) & 1 for shift in range(3, -1, -1)]
         bd_uis, p = bmc_encode_bits(bd_bits, prev_ui=p)
-        tail_uis, p = bmc_encode_bytes(raw_64[1:], prev_ui=p)
+        tail_uis, p = bmc_encode_bytes(tail, prev_ui=p)
         return list(pre_wf) + bd_uis + tail_uis, p
 
     @classmethod
@@ -257,6 +296,7 @@ class Or25Frame:
         *,
         verify_parity: bool = True,
         require_preamble: bool = True,
+        profile: FrameWireProfile = ASSUMED_FRAME_PROFILE,
     ) -> tuple[Or25Frame, bool, int]:
         """Decode a 1024-UI physical frame into (Or25Frame, parity_ok, end_prev_ui).
 
@@ -272,15 +312,17 @@ class Or25Frame:
             raise Or25PreambleError("Corrupted or unrecognized 8-UI preamble waveform")
 
         bd_bits, p = bmc_decode_uis(uis_1024[8:16], prev_ui=uis_1024[7])
-        bd = (bd_bits[0] << 3) | (bd_bits[1] << 2) | (bd_bits[2] << 1) | bd_bits[3]
+        bd = profile.order((bd_bits[0] << 3) | (bd_bits[1] << 2) | (bd_bits[2] << 1) | bd_bits[3], 4)
 
         tail_bytes, end_prev = bmc_decode_bytes(uis_1024[16:1024], prev_ui=p)
-        shared = tail_bytes[:60]
-        ctrl = tail_bytes[60:62]
+        shared = bytes(profile.order(b, 8) for b in tail_bytes[:60])
+        ctrl = bytes(profile.order(b, 8) for b in tail_bytes[60:62])
         b63 = tail_bytes[62]
-        status_u7 = (b63 >> 1) & 0x7F
+        status_u7 = profile.order((b63 >> 1) & 0x7F, 7)
         rx_parity = b63 & 1
-        expected_parity = compute_frame_parity(bd, shared, ctrl, status_u7)
+        expected_parity = compute_frame_parity(
+            bd, shared, ctrl, status_u7, covers_bd=profile.parity_covers_bd
+        )
         parity_ok = rx_parity == expected_parity
         if verify_parity and not parity_ok:
             raise Or25ParityError(
