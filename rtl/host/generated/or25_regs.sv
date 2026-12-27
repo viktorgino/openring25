@@ -55,10 +55,12 @@ module or25_regs (
     assign s_cpuif_wr_err = cpuif_wr_err;
 
     logic cpuif_req_masked;
+    logic external_pending;
 
     // Read & write latencies are balanced. Stalls not required
-    assign cpuif_req_stall_rd = '0;
-    assign cpuif_req_stall_wr = '0;
+    // except if external
+    assign cpuif_req_stall_rd = external_pending;
+    assign cpuif_req_stall_wr = external_pending;
     assign cpuif_req_masked = cpuif_req
                             & !(!cpuif_req_is_wr & cpuif_req_stall_rd)
                             & !(cpuif_req_is_wr & cpuif_req_stall_wr);
@@ -81,14 +83,8 @@ module or25_regs (
         logic CONTROL_LEVEL;
         logic CONTROL_DATA;
         logic AUDIO_CTRL;
-        struct packed {
-            logic LOW;
-            logic HIGH;
-        } RX_MAP;
-        struct packed {
-            logic LOW;
-            logic HIGH;
-        } TX_MAP;
+        logic RX_MAP;
+        logic TX_MAP;
         logic LINE_PREAMBLE;
         logic LINE_FORMAT;
         logic CDR_LIMITS;
@@ -107,6 +103,8 @@ module or25_regs (
     } decoded_reg_strb_t;
     decoded_reg_strb_t decoded_reg_strb;
     logic decoded_err;
+    logic decoded_req_is_external;
+
     logic [7:0] decoded_addr;
     logic decoded_req;
     logic decoded_req_is_wr;
@@ -116,6 +114,8 @@ module or25_regs (
     always_comb begin
         logic is_valid_addr;
         logic is_valid_rw;
+        logic is_external;
+        is_external = '0;
         is_valid_addr = '1; // No valid address check
         is_valid_rw = '1; // No valid RW check
         decoded_reg_strb.ID = cpuif_req_masked & (cpuif_addr == 8'h0) & !cpuif_req_is_wr;
@@ -132,10 +132,12 @@ module or25_regs (
         decoded_reg_strb.CONTROL_LEVEL = cpuif_req_masked & (cpuif_addr == 8'h34) & !cpuif_req_is_wr;
         decoded_reg_strb.CONTROL_DATA = cpuif_req_masked & (cpuif_addr == 8'h38) & !cpuif_req_is_wr;
         decoded_reg_strb.AUDIO_CTRL = cpuif_req_masked & (cpuif_addr == 8'h40);
-        decoded_reg_strb.RX_MAP.LOW = cpuif_req_masked & (cpuif_addr == 8'h48);
-        decoded_reg_strb.RX_MAP.HIGH = cpuif_req_masked & (cpuif_addr == 8'h4c);
-        decoded_reg_strb.TX_MAP.LOW = cpuif_req_masked & (cpuif_addr == 8'h50);
-        decoded_reg_strb.TX_MAP.HIGH = cpuif_req_masked & (cpuif_addr == 8'h54);
+        decoded_reg_strb.RX_MAP = cpuif_req_masked & (cpuif_addr >= 8'h48) & (cpuif_addr <= 8'h48 + 8'h7);
+        is_external |= cpuif_req_masked & (cpuif_addr >= 8'h48) & (cpuif_addr <= 8'h48 + 8'h7);
+        is_valid_rw |= cpuif_req_masked & (cpuif_addr >= 8'h48) & (cpuif_addr <= 8'h48 + 8'h7);
+        decoded_reg_strb.TX_MAP = cpuif_req_masked & (cpuif_addr >= 8'h50) & (cpuif_addr <= 8'h50 + 8'h7);
+        is_external |= cpuif_req_masked & (cpuif_addr >= 8'h50) & (cpuif_addr <= 8'h50 + 8'h7);
+        is_valid_rw |= cpuif_req_masked & (cpuif_addr >= 8'h50) & (cpuif_addr <= 8'h50 + 8'h7);
         decoded_reg_strb.LINE_PREAMBLE = cpuif_req_masked & (cpuif_addr == 8'h60);
         decoded_reg_strb.LINE_FORMAT = cpuif_req_masked & (cpuif_addr == 8'h64);
         decoded_reg_strb.CDR_LIMITS = cpuif_req_masked & (cpuif_addr == 8'h68);
@@ -152,6 +154,23 @@ module or25_regs (
         decoded_reg_strb.FRAME_ERRORS = cpuif_req_masked & (cpuif_addr == 8'hc4) & !cpuif_req_is_wr;
         decoded_reg_strb.BLOCK_COUNT = cpuif_req_masked & (cpuif_addr == 8'hc8) & !cpuif_req_is_wr;
         decoded_err = '0;
+        decoded_req_is_external = is_external;
+    end
+    logic external_wr_ack;
+    logic external_rd_ack;
+    always_ff @(posedge clk) begin
+        if(rst) begin
+            external_pending <= '0;
+        end else begin
+            if(decoded_req_is_external & ~external_wr_ack & ~external_rd_ack) external_pending <= '1;
+            else if(external_wr_ack | external_rd_ack) external_pending <= '0;
+            `ifndef SYNTHESIS
+                assert_bad_ext_wr_ack: assert(!external_wr_ack || (external_pending | decoded_req_is_external))
+                    else $error("An external wr_ack strobe was asserted when no external request was active");
+                assert_bad_ext_rd_ack: assert(!external_rd_ack || (external_pending | decoded_req_is_external))
+                    else $error("An external rd_ack strobe was asserted when no external request was active");
+            `endif
+        end
     end
 
     // Pass down signals to next stage
@@ -275,82 +294,6 @@ module or25_regs (
                 logic load_next;
             } tx_enable;
         } AUDIO_CTRL;
-        struct packed {
-            struct packed {
-                struct packed {
-                    logic [7:0] next;
-                    logic load_next;
-                } slot0;
-                struct packed {
-                    logic [7:0] next;
-                    logic load_next;
-                } slot1;
-                struct packed {
-                    logic [7:0] next;
-                    logic load_next;
-                } slot2;
-                struct packed {
-                    logic [7:0] next;
-                    logic load_next;
-                } slot3;
-            } LOW;
-            struct packed {
-                struct packed {
-                    logic [7:0] next;
-                    logic load_next;
-                } slot4;
-                struct packed {
-                    logic [7:0] next;
-                    logic load_next;
-                } slot5;
-                struct packed {
-                    logic [7:0] next;
-                    logic load_next;
-                } slot6;
-                struct packed {
-                    logic [7:0] next;
-                    logic load_next;
-                } slot7;
-            } HIGH;
-        } RX_MAP;
-        struct packed {
-            struct packed {
-                struct packed {
-                    logic [7:0] next;
-                    logic load_next;
-                } slot0;
-                struct packed {
-                    logic [7:0] next;
-                    logic load_next;
-                } slot1;
-                struct packed {
-                    logic [7:0] next;
-                    logic load_next;
-                } slot2;
-                struct packed {
-                    logic [7:0] next;
-                    logic load_next;
-                } slot3;
-            } LOW;
-            struct packed {
-                struct packed {
-                    logic [7:0] next;
-                    logic load_next;
-                } slot4;
-                struct packed {
-                    logic [7:0] next;
-                    logic load_next;
-                } slot5;
-                struct packed {
-                    logic [7:0] next;
-                    logic load_next;
-                } slot6;
-                struct packed {
-                    logic [7:0] next;
-                    logic load_next;
-                } slot7;
-            } HIGH;
-        } TX_MAP;
         struct packed {
             struct packed {
                 logic [7:0] next;
@@ -621,66 +564,6 @@ module or25_regs (
                 logic value;
             } tx_enable;
         } AUDIO_CTRL;
-        struct packed {
-            struct packed {
-                struct packed {
-                    logic [7:0] value;
-                } slot0;
-                struct packed {
-                    logic [7:0] value;
-                } slot1;
-                struct packed {
-                    logic [7:0] value;
-                } slot2;
-                struct packed {
-                    logic [7:0] value;
-                } slot3;
-            } LOW;
-            struct packed {
-                struct packed {
-                    logic [7:0] value;
-                } slot4;
-                struct packed {
-                    logic [7:0] value;
-                } slot5;
-                struct packed {
-                    logic [7:0] value;
-                } slot6;
-                struct packed {
-                    logic [7:0] value;
-                } slot7;
-            } HIGH;
-        } RX_MAP;
-        struct packed {
-            struct packed {
-                struct packed {
-                    logic [7:0] value;
-                } slot0;
-                struct packed {
-                    logic [7:0] value;
-                } slot1;
-                struct packed {
-                    logic [7:0] value;
-                } slot2;
-                struct packed {
-                    logic [7:0] value;
-                } slot3;
-            } LOW;
-            struct packed {
-                struct packed {
-                    logic [7:0] value;
-                } slot4;
-                struct packed {
-                    logic [7:0] value;
-                } slot5;
-                struct packed {
-                    logic [7:0] value;
-                } slot6;
-                struct packed {
-                    logic [7:0] value;
-                } slot7;
-            } HIGH;
-        } TX_MAP;
         struct packed {
             struct packed {
                 logic [7:0] value;
@@ -1389,374 +1272,18 @@ module or25_regs (
         end
     end
     assign hwif_out.AUDIO_CTRL.tx_enable.value = field_storage.AUDIO_CTRL.tx_enable.value;
-    // Field: or25_regs.RX_MAP.LOW.slot0
-    always_comb begin
-        logic [7:0] next_c;
-        logic load_next_c;
-        next_c = field_storage.RX_MAP.LOW.slot0.value;
-        load_next_c = '0;
-        if(decoded_reg_strb.RX_MAP.LOW && decoded_req_is_wr) begin // SW write
-            next_c = (field_storage.RX_MAP.LOW.slot0.value & ~decoded_wr_biten[7:0]) | (decoded_wr_data[7:0] & decoded_wr_biten[7:0]);
-            load_next_c = '1;
-        end
-        field_combo.RX_MAP.LOW.slot0.next = next_c;
-        field_combo.RX_MAP.LOW.slot0.load_next = load_next_c;
-    end
-    always_ff @(posedge clk) begin
-        if(rst) begin
-            field_storage.RX_MAP.LOW.slot0.value <= 8'h0;
-        end else begin
-            if(field_combo.RX_MAP.LOW.slot0.load_next) begin
-                field_storage.RX_MAP.LOW.slot0.value <= field_combo.RX_MAP.LOW.slot0.next;
-            end
-        end
-    end
-    assign hwif_out.RX_MAP.LOW.slot0.value = field_storage.RX_MAP.LOW.slot0.value;
-    // Field: or25_regs.RX_MAP.LOW.slot1
-    always_comb begin
-        logic [7:0] next_c;
-        logic load_next_c;
-        next_c = field_storage.RX_MAP.LOW.slot1.value;
-        load_next_c = '0;
-        if(decoded_reg_strb.RX_MAP.LOW && decoded_req_is_wr) begin // SW write
-            next_c = (field_storage.RX_MAP.LOW.slot1.value & ~decoded_wr_biten[15:8]) | (decoded_wr_data[15:8] & decoded_wr_biten[15:8]);
-            load_next_c = '1;
-        end
-        field_combo.RX_MAP.LOW.slot1.next = next_c;
-        field_combo.RX_MAP.LOW.slot1.load_next = load_next_c;
-    end
-    always_ff @(posedge clk) begin
-        if(rst) begin
-            field_storage.RX_MAP.LOW.slot1.value <= 8'h0;
-        end else begin
-            if(field_combo.RX_MAP.LOW.slot1.load_next) begin
-                field_storage.RX_MAP.LOW.slot1.value <= field_combo.RX_MAP.LOW.slot1.next;
-            end
-        end
-    end
-    assign hwif_out.RX_MAP.LOW.slot1.value = field_storage.RX_MAP.LOW.slot1.value;
-    // Field: or25_regs.RX_MAP.LOW.slot2
-    always_comb begin
-        logic [7:0] next_c;
-        logic load_next_c;
-        next_c = field_storage.RX_MAP.LOW.slot2.value;
-        load_next_c = '0;
-        if(decoded_reg_strb.RX_MAP.LOW && decoded_req_is_wr) begin // SW write
-            next_c = (field_storage.RX_MAP.LOW.slot2.value & ~decoded_wr_biten[23:16]) | (decoded_wr_data[23:16] & decoded_wr_biten[23:16]);
-            load_next_c = '1;
-        end
-        field_combo.RX_MAP.LOW.slot2.next = next_c;
-        field_combo.RX_MAP.LOW.slot2.load_next = load_next_c;
-    end
-    always_ff @(posedge clk) begin
-        if(rst) begin
-            field_storage.RX_MAP.LOW.slot2.value <= 8'h0;
-        end else begin
-            if(field_combo.RX_MAP.LOW.slot2.load_next) begin
-                field_storage.RX_MAP.LOW.slot2.value <= field_combo.RX_MAP.LOW.slot2.next;
-            end
-        end
-    end
-    assign hwif_out.RX_MAP.LOW.slot2.value = field_storage.RX_MAP.LOW.slot2.value;
-    // Field: or25_regs.RX_MAP.LOW.slot3
-    always_comb begin
-        logic [7:0] next_c;
-        logic load_next_c;
-        next_c = field_storage.RX_MAP.LOW.slot3.value;
-        load_next_c = '0;
-        if(decoded_reg_strb.RX_MAP.LOW && decoded_req_is_wr) begin // SW write
-            next_c = (field_storage.RX_MAP.LOW.slot3.value & ~decoded_wr_biten[31:24]) | (decoded_wr_data[31:24] & decoded_wr_biten[31:24]);
-            load_next_c = '1;
-        end
-        field_combo.RX_MAP.LOW.slot3.next = next_c;
-        field_combo.RX_MAP.LOW.slot3.load_next = load_next_c;
-    end
-    always_ff @(posedge clk) begin
-        if(rst) begin
-            field_storage.RX_MAP.LOW.slot3.value <= 8'h0;
-        end else begin
-            if(field_combo.RX_MAP.LOW.slot3.load_next) begin
-                field_storage.RX_MAP.LOW.slot3.value <= field_combo.RX_MAP.LOW.slot3.next;
-            end
-        end
-    end
-    assign hwif_out.RX_MAP.LOW.slot3.value = field_storage.RX_MAP.LOW.slot3.value;
-    // Field: or25_regs.RX_MAP.HIGH.slot4
-    always_comb begin
-        logic [7:0] next_c;
-        logic load_next_c;
-        next_c = field_storage.RX_MAP.HIGH.slot4.value;
-        load_next_c = '0;
-        if(decoded_reg_strb.RX_MAP.HIGH && decoded_req_is_wr) begin // SW write
-            next_c = (field_storage.RX_MAP.HIGH.slot4.value & ~decoded_wr_biten[7:0]) | (decoded_wr_data[7:0] & decoded_wr_biten[7:0]);
-            load_next_c = '1;
-        end
-        field_combo.RX_MAP.HIGH.slot4.next = next_c;
-        field_combo.RX_MAP.HIGH.slot4.load_next = load_next_c;
-    end
-    always_ff @(posedge clk) begin
-        if(rst) begin
-            field_storage.RX_MAP.HIGH.slot4.value <= 8'h0;
-        end else begin
-            if(field_combo.RX_MAP.HIGH.slot4.load_next) begin
-                field_storage.RX_MAP.HIGH.slot4.value <= field_combo.RX_MAP.HIGH.slot4.next;
-            end
-        end
-    end
-    assign hwif_out.RX_MAP.HIGH.slot4.value = field_storage.RX_MAP.HIGH.slot4.value;
-    // Field: or25_regs.RX_MAP.HIGH.slot5
-    always_comb begin
-        logic [7:0] next_c;
-        logic load_next_c;
-        next_c = field_storage.RX_MAP.HIGH.slot5.value;
-        load_next_c = '0;
-        if(decoded_reg_strb.RX_MAP.HIGH && decoded_req_is_wr) begin // SW write
-            next_c = (field_storage.RX_MAP.HIGH.slot5.value & ~decoded_wr_biten[15:8]) | (decoded_wr_data[15:8] & decoded_wr_biten[15:8]);
-            load_next_c = '1;
-        end
-        field_combo.RX_MAP.HIGH.slot5.next = next_c;
-        field_combo.RX_MAP.HIGH.slot5.load_next = load_next_c;
-    end
-    always_ff @(posedge clk) begin
-        if(rst) begin
-            field_storage.RX_MAP.HIGH.slot5.value <= 8'h0;
-        end else begin
-            if(field_combo.RX_MAP.HIGH.slot5.load_next) begin
-                field_storage.RX_MAP.HIGH.slot5.value <= field_combo.RX_MAP.HIGH.slot5.next;
-            end
-        end
-    end
-    assign hwif_out.RX_MAP.HIGH.slot5.value = field_storage.RX_MAP.HIGH.slot5.value;
-    // Field: or25_regs.RX_MAP.HIGH.slot6
-    always_comb begin
-        logic [7:0] next_c;
-        logic load_next_c;
-        next_c = field_storage.RX_MAP.HIGH.slot6.value;
-        load_next_c = '0;
-        if(decoded_reg_strb.RX_MAP.HIGH && decoded_req_is_wr) begin // SW write
-            next_c = (field_storage.RX_MAP.HIGH.slot6.value & ~decoded_wr_biten[23:16]) | (decoded_wr_data[23:16] & decoded_wr_biten[23:16]);
-            load_next_c = '1;
-        end
-        field_combo.RX_MAP.HIGH.slot6.next = next_c;
-        field_combo.RX_MAP.HIGH.slot6.load_next = load_next_c;
-    end
-    always_ff @(posedge clk) begin
-        if(rst) begin
-            field_storage.RX_MAP.HIGH.slot6.value <= 8'h0;
-        end else begin
-            if(field_combo.RX_MAP.HIGH.slot6.load_next) begin
-                field_storage.RX_MAP.HIGH.slot6.value <= field_combo.RX_MAP.HIGH.slot6.next;
-            end
-        end
-    end
-    assign hwif_out.RX_MAP.HIGH.slot6.value = field_storage.RX_MAP.HIGH.slot6.value;
-    // Field: or25_regs.RX_MAP.HIGH.slot7
-    always_comb begin
-        logic [7:0] next_c;
-        logic load_next_c;
-        next_c = field_storage.RX_MAP.HIGH.slot7.value;
-        load_next_c = '0;
-        if(decoded_reg_strb.RX_MAP.HIGH && decoded_req_is_wr) begin // SW write
-            next_c = (field_storage.RX_MAP.HIGH.slot7.value & ~decoded_wr_biten[31:24]) | (decoded_wr_data[31:24] & decoded_wr_biten[31:24]);
-            load_next_c = '1;
-        end
-        field_combo.RX_MAP.HIGH.slot7.next = next_c;
-        field_combo.RX_MAP.HIGH.slot7.load_next = load_next_c;
-    end
-    always_ff @(posedge clk) begin
-        if(rst) begin
-            field_storage.RX_MAP.HIGH.slot7.value <= 8'h0;
-        end else begin
-            if(field_combo.RX_MAP.HIGH.slot7.load_next) begin
-                field_storage.RX_MAP.HIGH.slot7.value <= field_combo.RX_MAP.HIGH.slot7.next;
-            end
-        end
-    end
-    assign hwif_out.RX_MAP.HIGH.slot7.value = field_storage.RX_MAP.HIGH.slot7.value;
-    // Field: or25_regs.TX_MAP.LOW.slot0
-    always_comb begin
-        logic [7:0] next_c;
-        logic load_next_c;
-        next_c = field_storage.TX_MAP.LOW.slot0.value;
-        load_next_c = '0;
-        if(decoded_reg_strb.TX_MAP.LOW && decoded_req_is_wr) begin // SW write
-            next_c = (field_storage.TX_MAP.LOW.slot0.value & ~decoded_wr_biten[7:0]) | (decoded_wr_data[7:0] & decoded_wr_biten[7:0]);
-            load_next_c = '1;
-        end
-        field_combo.TX_MAP.LOW.slot0.next = next_c;
-        field_combo.TX_MAP.LOW.slot0.load_next = load_next_c;
-    end
-    always_ff @(posedge clk) begin
-        if(rst) begin
-            field_storage.TX_MAP.LOW.slot0.value <= 8'h0;
-        end else begin
-            if(field_combo.TX_MAP.LOW.slot0.load_next) begin
-                field_storage.TX_MAP.LOW.slot0.value <= field_combo.TX_MAP.LOW.slot0.next;
-            end
-        end
-    end
-    assign hwif_out.TX_MAP.LOW.slot0.value = field_storage.TX_MAP.LOW.slot0.value;
-    // Field: or25_regs.TX_MAP.LOW.slot1
-    always_comb begin
-        logic [7:0] next_c;
-        logic load_next_c;
-        next_c = field_storage.TX_MAP.LOW.slot1.value;
-        load_next_c = '0;
-        if(decoded_reg_strb.TX_MAP.LOW && decoded_req_is_wr) begin // SW write
-            next_c = (field_storage.TX_MAP.LOW.slot1.value & ~decoded_wr_biten[15:8]) | (decoded_wr_data[15:8] & decoded_wr_biten[15:8]);
-            load_next_c = '1;
-        end
-        field_combo.TX_MAP.LOW.slot1.next = next_c;
-        field_combo.TX_MAP.LOW.slot1.load_next = load_next_c;
-    end
-    always_ff @(posedge clk) begin
-        if(rst) begin
-            field_storage.TX_MAP.LOW.slot1.value <= 8'h0;
-        end else begin
-            if(field_combo.TX_MAP.LOW.slot1.load_next) begin
-                field_storage.TX_MAP.LOW.slot1.value <= field_combo.TX_MAP.LOW.slot1.next;
-            end
-        end
-    end
-    assign hwif_out.TX_MAP.LOW.slot1.value = field_storage.TX_MAP.LOW.slot1.value;
-    // Field: or25_regs.TX_MAP.LOW.slot2
-    always_comb begin
-        logic [7:0] next_c;
-        logic load_next_c;
-        next_c = field_storage.TX_MAP.LOW.slot2.value;
-        load_next_c = '0;
-        if(decoded_reg_strb.TX_MAP.LOW && decoded_req_is_wr) begin // SW write
-            next_c = (field_storage.TX_MAP.LOW.slot2.value & ~decoded_wr_biten[23:16]) | (decoded_wr_data[23:16] & decoded_wr_biten[23:16]);
-            load_next_c = '1;
-        end
-        field_combo.TX_MAP.LOW.slot2.next = next_c;
-        field_combo.TX_MAP.LOW.slot2.load_next = load_next_c;
-    end
-    always_ff @(posedge clk) begin
-        if(rst) begin
-            field_storage.TX_MAP.LOW.slot2.value <= 8'h0;
-        end else begin
-            if(field_combo.TX_MAP.LOW.slot2.load_next) begin
-                field_storage.TX_MAP.LOW.slot2.value <= field_combo.TX_MAP.LOW.slot2.next;
-            end
-        end
-    end
-    assign hwif_out.TX_MAP.LOW.slot2.value = field_storage.TX_MAP.LOW.slot2.value;
-    // Field: or25_regs.TX_MAP.LOW.slot3
-    always_comb begin
-        logic [7:0] next_c;
-        logic load_next_c;
-        next_c = field_storage.TX_MAP.LOW.slot3.value;
-        load_next_c = '0;
-        if(decoded_reg_strb.TX_MAP.LOW && decoded_req_is_wr) begin // SW write
-            next_c = (field_storage.TX_MAP.LOW.slot3.value & ~decoded_wr_biten[31:24]) | (decoded_wr_data[31:24] & decoded_wr_biten[31:24]);
-            load_next_c = '1;
-        end
-        field_combo.TX_MAP.LOW.slot3.next = next_c;
-        field_combo.TX_MAP.LOW.slot3.load_next = load_next_c;
-    end
-    always_ff @(posedge clk) begin
-        if(rst) begin
-            field_storage.TX_MAP.LOW.slot3.value <= 8'h0;
-        end else begin
-            if(field_combo.TX_MAP.LOW.slot3.load_next) begin
-                field_storage.TX_MAP.LOW.slot3.value <= field_combo.TX_MAP.LOW.slot3.next;
-            end
-        end
-    end
-    assign hwif_out.TX_MAP.LOW.slot3.value = field_storage.TX_MAP.LOW.slot3.value;
-    // Field: or25_regs.TX_MAP.HIGH.slot4
-    always_comb begin
-        logic [7:0] next_c;
-        logic load_next_c;
-        next_c = field_storage.TX_MAP.HIGH.slot4.value;
-        load_next_c = '0;
-        if(decoded_reg_strb.TX_MAP.HIGH && decoded_req_is_wr) begin // SW write
-            next_c = (field_storage.TX_MAP.HIGH.slot4.value & ~decoded_wr_biten[7:0]) | (decoded_wr_data[7:0] & decoded_wr_biten[7:0]);
-            load_next_c = '1;
-        end
-        field_combo.TX_MAP.HIGH.slot4.next = next_c;
-        field_combo.TX_MAP.HIGH.slot4.load_next = load_next_c;
-    end
-    always_ff @(posedge clk) begin
-        if(rst) begin
-            field_storage.TX_MAP.HIGH.slot4.value <= 8'h0;
-        end else begin
-            if(field_combo.TX_MAP.HIGH.slot4.load_next) begin
-                field_storage.TX_MAP.HIGH.slot4.value <= field_combo.TX_MAP.HIGH.slot4.next;
-            end
-        end
-    end
-    assign hwif_out.TX_MAP.HIGH.slot4.value = field_storage.TX_MAP.HIGH.slot4.value;
-    // Field: or25_regs.TX_MAP.HIGH.slot5
-    always_comb begin
-        logic [7:0] next_c;
-        logic load_next_c;
-        next_c = field_storage.TX_MAP.HIGH.slot5.value;
-        load_next_c = '0;
-        if(decoded_reg_strb.TX_MAP.HIGH && decoded_req_is_wr) begin // SW write
-            next_c = (field_storage.TX_MAP.HIGH.slot5.value & ~decoded_wr_biten[15:8]) | (decoded_wr_data[15:8] & decoded_wr_biten[15:8]);
-            load_next_c = '1;
-        end
-        field_combo.TX_MAP.HIGH.slot5.next = next_c;
-        field_combo.TX_MAP.HIGH.slot5.load_next = load_next_c;
-    end
-    always_ff @(posedge clk) begin
-        if(rst) begin
-            field_storage.TX_MAP.HIGH.slot5.value <= 8'h0;
-        end else begin
-            if(field_combo.TX_MAP.HIGH.slot5.load_next) begin
-                field_storage.TX_MAP.HIGH.slot5.value <= field_combo.TX_MAP.HIGH.slot5.next;
-            end
-        end
-    end
-    assign hwif_out.TX_MAP.HIGH.slot5.value = field_storage.TX_MAP.HIGH.slot5.value;
-    // Field: or25_regs.TX_MAP.HIGH.slot6
-    always_comb begin
-        logic [7:0] next_c;
-        logic load_next_c;
-        next_c = field_storage.TX_MAP.HIGH.slot6.value;
-        load_next_c = '0;
-        if(decoded_reg_strb.TX_MAP.HIGH && decoded_req_is_wr) begin // SW write
-            next_c = (field_storage.TX_MAP.HIGH.slot6.value & ~decoded_wr_biten[23:16]) | (decoded_wr_data[23:16] & decoded_wr_biten[23:16]);
-            load_next_c = '1;
-        end
-        field_combo.TX_MAP.HIGH.slot6.next = next_c;
-        field_combo.TX_MAP.HIGH.slot6.load_next = load_next_c;
-    end
-    always_ff @(posedge clk) begin
-        if(rst) begin
-            field_storage.TX_MAP.HIGH.slot6.value <= 8'h0;
-        end else begin
-            if(field_combo.TX_MAP.HIGH.slot6.load_next) begin
-                field_storage.TX_MAP.HIGH.slot6.value <= field_combo.TX_MAP.HIGH.slot6.next;
-            end
-        end
-    end
-    assign hwif_out.TX_MAP.HIGH.slot6.value = field_storage.TX_MAP.HIGH.slot6.value;
-    // Field: or25_regs.TX_MAP.HIGH.slot7
-    always_comb begin
-        logic [7:0] next_c;
-        logic load_next_c;
-        next_c = field_storage.TX_MAP.HIGH.slot7.value;
-        load_next_c = '0;
-        if(decoded_reg_strb.TX_MAP.HIGH && decoded_req_is_wr) begin // SW write
-            next_c = (field_storage.TX_MAP.HIGH.slot7.value & ~decoded_wr_biten[31:24]) | (decoded_wr_data[31:24] & decoded_wr_biten[31:24]);
-            load_next_c = '1;
-        end
-        field_combo.TX_MAP.HIGH.slot7.next = next_c;
-        field_combo.TX_MAP.HIGH.slot7.load_next = load_next_c;
-    end
-    always_ff @(posedge clk) begin
-        if(rst) begin
-            field_storage.TX_MAP.HIGH.slot7.value <= 8'h0;
-        end else begin
-            if(field_combo.TX_MAP.HIGH.slot7.load_next) begin
-                field_storage.TX_MAP.HIGH.slot7.value <= field_combo.TX_MAP.HIGH.slot7.next;
-            end
-        end
-    end
-    assign hwif_out.TX_MAP.HIGH.slot7.value = field_storage.TX_MAP.HIGH.slot7.value;
+    // External region: or25_regs.RX_MAP
+    assign hwif_out.RX_MAP.req = decoded_reg_strb.RX_MAP;
+    assign hwif_out.RX_MAP.addr = decoded_addr[2:0];
+    assign hwif_out.RX_MAP.req_is_wr = decoded_req_is_wr;
+    assign hwif_out.RX_MAP.wr_data = decoded_wr_data;
+    assign hwif_out.RX_MAP.wr_biten = decoded_wr_biten;
+    // External region: or25_regs.TX_MAP
+    assign hwif_out.TX_MAP.req = decoded_reg_strb.TX_MAP;
+    assign hwif_out.TX_MAP.addr = decoded_addr[2:0];
+    assign hwif_out.TX_MAP.req_is_wr = decoded_req_is_wr;
+    assign hwif_out.TX_MAP.wr_data = decoded_wr_data;
+    assign hwif_out.TX_MAP.wr_biten = decoded_wr_biten;
     // Field: or25_regs.LINE_PREAMBLE.block
     always_comb begin
         logic [7:0] next_c;
@@ -2596,16 +2123,44 @@ module or25_regs (
     //--------------------------------------------------------------------------
     // Write response
     //--------------------------------------------------------------------------
-    assign cpuif_wr_ack = decoded_req & decoded_req_is_wr;
+    always_comb begin
+        logic wr_ack;
+        wr_ack = '0;
+        wr_ack |= hwif_in.RX_MAP.wr_ack;
+        wr_ack |= hwif_in.TX_MAP.wr_ack;
+        external_wr_ack = wr_ack;
+    end
+    assign cpuif_wr_ack = external_wr_ack | (decoded_req & decoded_req_is_wr & ~decoded_req_is_external);
     // Writes are always granted with no error response
     assign cpuif_wr_err = '0;
 
     //--------------------------------------------------------------------------
     // Readback
     //--------------------------------------------------------------------------
+    logic readback_external_rd_ack_c;
+    always_comb begin
+        logic rd_ack;
+        rd_ack = '0;
+        rd_ack |= hwif_in.RX_MAP.rd_ack;
+        rd_ack |= hwif_in.TX_MAP.rd_ack;
+        readback_external_rd_ack_c = rd_ack;
+    end
+
+    logic readback_external_rd_ack;
+
+    assign readback_external_rd_ack = readback_external_rd_ack_c;
 
     logic [7:0] rd_mux_addr;
-    assign rd_mux_addr = decoded_addr;
+    logic [7:0] pending_rd_addr;
+    // Hold read mux address to guarantee it is stable throughout any external accesses
+    always_ff @(posedge clk) begin
+        if(rst) begin
+            pending_rd_addr <= '0;
+        end else begin
+            if(decoded_req) pending_rd_addr <= decoded_addr;
+        end
+    end
+    assign rd_mux_addr = decoded_req ? decoded_addr : pending_rd_addr;
 
     logic readback_err;
     logic readback_done;
@@ -2687,29 +2242,11 @@ module or25_regs (
             readback_data_var[9] = field_storage.AUDIO_CTRL.tx_lsb_first.value;
             readback_data_var[16] = field_storage.AUDIO_CTRL.tx_enable.value;
         end
-        if(rd_mux_addr == 8'h48) begin
-            readback_data_var[7:0] = field_storage.RX_MAP.LOW.slot0.value;
-            readback_data_var[15:8] = field_storage.RX_MAP.LOW.slot1.value;
-            readback_data_var[23:16] = field_storage.RX_MAP.LOW.slot2.value;
-            readback_data_var[31:24] = field_storage.RX_MAP.LOW.slot3.value;
+        if((rd_mux_addr >= 8'h48) && (rd_mux_addr <= 8'h48 + 8'h7)) begin
+            readback_data_var = hwif_in.RX_MAP.rd_data;
         end
-        if(rd_mux_addr == 8'h4c) begin
-            readback_data_var[7:0] = field_storage.RX_MAP.HIGH.slot4.value;
-            readback_data_var[15:8] = field_storage.RX_MAP.HIGH.slot5.value;
-            readback_data_var[23:16] = field_storage.RX_MAP.HIGH.slot6.value;
-            readback_data_var[31:24] = field_storage.RX_MAP.HIGH.slot7.value;
-        end
-        if(rd_mux_addr == 8'h50) begin
-            readback_data_var[7:0] = field_storage.TX_MAP.LOW.slot0.value;
-            readback_data_var[15:8] = field_storage.TX_MAP.LOW.slot1.value;
-            readback_data_var[23:16] = field_storage.TX_MAP.LOW.slot2.value;
-            readback_data_var[31:24] = field_storage.TX_MAP.LOW.slot3.value;
-        end
-        if(rd_mux_addr == 8'h54) begin
-            readback_data_var[7:0] = field_storage.TX_MAP.HIGH.slot4.value;
-            readback_data_var[15:8] = field_storage.TX_MAP.HIGH.slot5.value;
-            readback_data_var[23:16] = field_storage.TX_MAP.HIGH.slot6.value;
-            readback_data_var[31:24] = field_storage.TX_MAP.HIGH.slot7.value;
+        if((rd_mux_addr >= 8'h50) && (rd_mux_addr <= 8'h50 + 8'h7)) begin
+            readback_data_var = hwif_in.TX_MAP.rd_data;
         end
         if(rd_mux_addr == 8'h60) begin
             readback_data_var[7:0] = field_storage.LINE_PREAMBLE.block.value;
@@ -2780,11 +2317,12 @@ module or25_regs (
             readback_data_var[31:16] = field_storage.BLOCK_COUNT.high.value;
         end
         readback_data = readback_data_var;
-        readback_done = decoded_req & ~decoded_req_is_wr;
+        readback_done = decoded_req & ~decoded_req_is_wr & ~decoded_req_is_external;
         readback_err = '0;
     end
 
-    assign cpuif_rd_ack = readback_done;
+    assign external_rd_ack = readback_external_rd_ack;
+    assign cpuif_rd_ack = readback_done | readback_external_rd_ack;
     assign cpuif_rd_data = readback_data;
     assign cpuif_rd_err = readback_err;
 endmodule

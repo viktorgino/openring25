@@ -12,7 +12,8 @@ module or25_slot_tx (
     input  wire         run_en,
     input  wire         bd_valid,
     input  wire  [3:0]  bd,
-    input  wire  [63:0] run_map,
+    output wire  [2:0]  map_slot,   // map_entry is its entry, one cycle later
+    input  wire  [7:0]  map_entry,
     input  wire         run_lsb_first,
     input  wire         cap_valid,
     input  wire  [2:0]  cap_idx,
@@ -62,15 +63,15 @@ module or25_slot_tx (
     // Counted separately, so that a jump of ui_cnt leaves the table complete or marked as not
     // complete.
     logic       busy, complete;
-    logic [6:0] step;
+    logic [6:0] step, next_step;
     logic       clear0, place0, look;
-    logic [2:0] slot;
 
     always_comb begin
+        next_step = step + 7'd1;
+
         clear0 = busy && !step[6];
         place0 = busy && step[6] && (step[5] ^ step[4]);
         look   = step[6:3] == 4'b1001;
-        slot   = {step[5], step[3:2]};
     end
 
     always_ff @(posedge clk) begin
@@ -83,7 +84,7 @@ module or25_slot_tx (
             complete <= 1'b0;
             step     <= 7'd0;
         end else if (busy) begin
-            step <= step + 7'd1;
+            step <= next_step;
             if (step == 7'd127) begin
                 busy     <= 1'b0;
                 complete <= 1'b1;
@@ -92,6 +93,8 @@ module or25_slot_tx (
     end
 
     // ---- Stage 1: settings of the slot ----
+    assign map_slot = {next_step[5], next_step[3:2]};
+
     logic [3:0] bd_q;  // 0: change nothing
     logic       lsb_first;
     logic [1:0] size_less1;
@@ -107,7 +110,7 @@ module or25_slot_tx (
             bd_q      <= run_en && bd_valid && bd >= 4'd6 ? bd : 4'd0;
             lsb_first <= run_lsb_first;
         end
-        if (step[1:0] == 2'd0) {size_less1, first} <= run_map[{slot, 3'd0} +: 8];
+        if (step[1:0] == 2'd0) {size_less1, first} <= map_entry;
         clear1 <= clear0;
         place1 <= place0;
         step1  <= step[5:0];

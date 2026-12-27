@@ -345,12 +345,13 @@ Takes the samples for the audio slots out of the frame buffer. Model: `extract_s
 | `clk`, `rst` | in | 1 | |
 | `ui_cnt` | in | 10 | |
 | `bd_valid`, `bd` | in | 1, 4 | Looked at once per frame, within 8 cycles after the tick |
-| `run_map` | in | 64 | 8 bits per slot, slot 0 in bits 7 to 0: `size - 1` in bits 7 to 6, `first_byte` in bits 5 to 0 |
+| `map_slot`, `map_entry` | out, in | 3, 8 | To `or25_slot_map`. The entry of a slot is `size - 1` in bits 7 to 6 and `first_byte` in bits 5 to 0. |
 | `run_lsb_first` | in | 1 | `SlotMap.lsb_first` of all slots |
 | `rd_idx`, `rd_data`, `rd_active` | out, in, in | 6, 8, 1 | To `or25_frame_buffer` |
 | `slot_valid`, `slot_idx`, `slot_word` | out | 1, 3, 32 | One result per slot and frame |
 
 - All 8 slots come once per frame, in the order 0 to 7, between 8 and 500 cycles after the tick.
+- A sample is made with one value of its entry, never with a mix.
 
 ### 5.3 `or25_i2s`
 
@@ -395,10 +396,10 @@ Puts captured words into the frames that are sent. Model: `place_slots`.
 | `ui_cnt` | in | 10 | |
 | `run_en` | in | 1 | Allow changes to the frame |
 | `bd_valid`, `bd` | in | 1, 4 | |
-| `run_map`, `run_lsb_first` | in | 64, 1 | As in section 5.2, for the direction to the ring |
+| `map_slot`, `map_entry`, `run_lsb_first` | out, in, in | 3, 8, 1 | As in section 5.2, for the direction to the ring |
 | `cap_valid`, `cap_idx`, `cap_word` | in | 1, 3, 32 | From `or25_i2s` |
 | `ins_req`, `ins_idx` | in | 1, 6 | From `or25_forward` or `or25_tx_frame` |
-| `ins_mask`, `ins_data` | out | 8 each | Answer with latency 2: `ins_req` visible after edge $k$ is answered by a value that edge $k + 2$ can sample. The mask is `0xFF` for bytes that a slot fills, else `0x00`, and the data is then 0. |
+| `ins_mask`, `ins_data` | out | 8 each | Answer with latency 1: `ins_req` visible after edge $k$ is answered by a value that edge $k + 2$ can sample. The mask is `0xFF` for bytes that a slot fills, else `0x00`, and the data is then 0. |
 
 - Words captured from the I2S frame that began with tick $n$ are used in the ring frame that begins with tick $n + 2$. A slot without a word counts as 0.
 - `run_en`, `bd_valid` and `bd` are looked at within 64 cycles before a tick, for the frame that begins with it. Without `run_en`, or if the model's `bd` would be `None` or below 6, the whole frame has mask 0. A frame never mixes words from two I2S frames.
@@ -459,6 +460,22 @@ Small FIFO between two clocks.
 - The clocks have no fixed relation. Pointers cross as Gray code through two registers.
 - A reset of either side empties the whole FIFO: each side's reset is held inside the module until the other side has seen it. While a side is in reset, its `wr_ready` or `rd_valid` is 0. The reset ends only if both clocks run. A word offered in the first cycle of a reset may be read or lost. While one side alone is in reset, the other side may stop too. Both go on at most 12 cycles of both clocks after the last reset ends.
 - `sim/formal/fifo_proof.sby` proves for `or25_async_fifo` and `or25_record_fifo` that no word is lost, repeated or changed, and that records stay whole.
+
+### 5.8 `or25_slot_map`
+
+Slot settings between the host and the audio modules. Two block RAMs hold the entries and are the crossing between the clocks, because flip-flops for 128 bits and two more for the crossing of each bit take a tenth of the FPGA.
+
+**Source:** `ORIGINAL`
+
+| Port | Direction | Width | Meaning |
+| :--- | :---: | :---: | :--- |
+| `wr_clk`, `wr`, `wr_addr`, `wr_data` | in | 1, 1, 2, 32 | `clk_host` side. One word of `RX_MAP` or `TX_MAP`; `wr_addr` is 0 and 1 for `RX_MAP`, 2 and 3 for `TX_MAP`. |
+| `clk` | in | 1 | `clk_sys` side |
+| `rx_slot`, `rx_entry` | in, out | 3, 8 | The entry of the slot that was asked for one cycle before (latency 1) |
+| `tx_slot`, `tx_entry` | in, out | 3, 8 | The same for the direction to the ring |
+
+- There is no reset. All entries are 0 when the FPGA has been configured.
+- An entry that is read while it is written may have any value once. The entries are `run_` settings, so this is allowed for the frame of the change.
 
 ## 6. Host Port, `rtl/host`
 
@@ -533,12 +550,14 @@ The generated register block with flat ports, the interrupt, and the write lock.
 | Ports | Meaning |
 | :--- | :--- |
 | `clk`, `rst`, `bus_*` | From `or25_spi_slave`. `bus_rdata` has the timing of section 6.1. |
-| One output for each field that other modules read | Named after register and field in lower case, for example `core_ctrl_run` or `line_preamble_block`. `CAPTURE_CTRL.threshold`, `IRQ_ENABLE` and the events of `IRQ_STATUS` are used only here and have no output. The two slot maps are vectors `rx_map` and `tx_map` of 64 bits in the order of `run_map` in section 5.2. |
+| One output for each field that other modules read | Named after register and field in lower case, for example `core_ctrl_run` or `line_preamble_block`. `CAPTURE_CTRL.threshold`, `IRQ_ENABLE` and the events of `IRQ_STATUS` are used only here and have no output. |
+| `map_wr`, `map_addr` | To `or25_slot_map`, together with `bus_wdata`: a word of `RX_MAP` or `TX_MAP` is written |
 | One input for each field that the hardware writes | Named the same way, for example `core_status_light` |
 | One input `ev_*` for each event bit of `IRQ_STATUS`, and `cnt_*` for each counter | A pulse of 1 cycle sets the bit or counts up by 1. The counters are named after register and field, for example `cnt_lock_count_low`. |
 | `capture_taken`, `control_taken` | Pulse for `bus_taken` with the number of `CAPTURE_DATA` or `CONTROL_DATA` |
 | `irq_n` | Registered, for the pin `hspi_irq_n` |
 
+- The slot maps are in block RAM. They start as 0 when the FPGA has been configured and keep their value during `rst`.
 - `IRQ_STATUS.capture_ready` and `control_ready` are made here from the levels. `capture_ready` is 0 while the level is 0.
 
 ## 7. Clock Control, `rtl/clock`

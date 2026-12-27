@@ -8,7 +8,7 @@ import random
 import re
 
 import cocotb
-from cocotb.triggers import FallingEdge, Timer
+from cocotb.triggers import FallingEdge, RisingEdge, Timer
 from or25_host import CLK_HOST_FAST_PS, REGISTERS, pack, start_clock
 from or25_sim import REPO_ROOT, run
 
@@ -20,7 +20,7 @@ EVENT_BITS = sum(REGISTERS["IRQ_STATUS"].fields[name].mask for name in EVENTS)
 NO_PORTS = ("ID", "VERSION", "SCRATCH", "IRQ_STATUS", "IRQ_ENABLE")
 STATUS = ("CORE_STATUS", "CAPTURE_LEVEL", "CAPTURE_DATA", "CONTROL_LEVEL", "CONTROL_DATA", "CLOCK_STATUS")
 COUNTERS = ("LOCK_COUNT", "FRAME_ERRORS", "BLOCK_COUNT")
-MAPS = ("RX_MAP", "TX_MAP")
+MAPS = ("RX_MAP.LOW", "RX_MAP.HIGH", "TX_MAP.LOW", "TX_MAP.HIGH")  # in the order of map_addr
 READ_ONLY = ("ID", "VERSION", *STATUS, *COUNTERS)
 SETTINGS = tuple(name for name in REGISTERS if name not in (*NO_PORTS, *STATUS, *COUNTERS))
 # Used only inside the module, so it has no port either
@@ -51,7 +51,7 @@ class Block:
         self.outputs = {
             (name, field): getattr(dut, port_name(name, field))
             for name in SETTINGS
-            if name.partition(".")[0] not in MAPS
+            if name not in MAPS
             for field in REGISTERS[name].fields
             if (name, field) not in INTERNAL
         }
@@ -61,8 +61,9 @@ class Block:
         }
         self.events = {name: getattr(dut, f"ev_{name}") for name in EVENTS}
         self.counts = {key: getattr(dut, port) for key, port in COUNT_PORTS.items()}
+        self.maps = {name: 0 for name in MAPS}  # what or25_slot_map holds
 
-    async def start(self) -> None:
+    async def start(self, configured: bool = False) -> None:
         dut = self.dut
         for handle in (dut.bus_rd, dut.bus_wr, dut.bus_taken, dut.bus_addr, dut.bus_wdata):
             handle.value = 0
@@ -75,6 +76,18 @@ class Block:
         await self.wait(3)
         assert int(dut.irq_n.value) == 1
         dut.rst.value = 0
+        cocotb.start_soon(self.slot_map())
+        if not configured:  # the block RAM still holds what the test before this one wrote
+            for name in MAPS:
+                await self.write(REGISTERS[name].number, 0)
+
+    async def slot_map(self) -> None:
+        """What or25_slot_map stores."""
+        dut = self.dut
+        while True:
+            await RisingEdge(dut.clk)
+            if int(dut.map_wr.value):
+                self.maps[MAPS[int(dut.map_addr.value)]] = int(dut.bus_wdata.value)
 
     async def wait(self, cycles: int) -> None:
         for _ in range(cycles):
@@ -129,15 +142,15 @@ class Block:
             want = REGISTERS[name].fields[field].get(self.held[name])
             assert int(handle.value) == want, f"{what}: port of {name}.{field}"
         for name in MAPS:
-            want = self.held[f"{name}.HIGH"] << 32 | self.held[f"{name}.LOW"]
-            assert int(getattr(self.dut, name.lower()).value) == want, f"{what}: port {name.lower()}"
+            assert self.maps[name] == self.held[name], f"{what}: {name} in or25_slot_map"
 
 
 @cocotb.test()
 async def reset_values(dut) -> None:
-    """After power-on, and again after everything was changed. All 256 numbers are read."""
+    """After power-on, and again after everything was changed. All 256 numbers are read. The slot
+    maps are in block RAM, which a reset does not change."""
     block = Block(dut, 1)
-    await block.start()
+    await block.start(configured=True)
     block.check_ports("reset")
     await block.check_registers("reset", range(256))
     assert block.held["ID"] == int.from_bytes(b"OR25", "big") and block.held["VERSION"] >> 16 == 1
@@ -151,7 +164,7 @@ async def reset_values(dut) -> None:
     dut.rst.value = 1
     await block.wait(2)
     dut.rst.value = 0
-    block.held = {name: r.reset for name, r in REGISTERS.items()}
+    block.held = {name: block.held[name] if name in MAPS else r.reset for name, r in REGISTERS.items()}
     block.check_ports("second reset")
     await block.check_registers("second reset")
 

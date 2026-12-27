@@ -157,6 +157,18 @@ package or25_regs_pkg;
     } or25_regs__CONTROL_DATA__in_t;
 
     typedef struct packed {
+        logic rd_ack;
+        logic [31:0] rd_data;
+        logic wr_ack;
+    } or25_regs__RX_MAP__in_t;
+
+    typedef struct packed {
+        logic rd_ack;
+        logic [31:0] rd_data;
+        logic wr_ack;
+    } or25_regs__TX_MAP__in_t;
+
+    typedef struct packed {
         logic [16:0] next;
     } or25_regs__CLOCK_STATUS__trim__in_t;
 
@@ -220,6 +232,8 @@ package or25_regs_pkg;
         or25_regs__CAPTURE_DATA__in_t CAPTURE_DATA;
         or25_regs__CONTROL_LEVEL__in_t CONTROL_LEVEL;
         or25_regs__CONTROL_DATA__in_t CONTROL_DATA;
+        or25_regs__RX_MAP__in_t RX_MAP;
+        or25_regs__TX_MAP__in_t TX_MAP;
         or25_regs__CLOCK_STATUS__in_t CLOCK_STATUS;
         or25_regs__LOCK_COUNT__in_t LOCK_COUNT;
         or25_regs__FRAME_ERRORS__in_t FRAME_ERRORS;
@@ -360,105 +374,19 @@ package or25_regs_pkg;
     } or25_regs__AUDIO_CTRL__out_t;
 
     typedef struct packed {
-        logic [7:0] value;
-    } or25_regs__RX_MAP__LOW__slot0__out_t;
-
-    typedef struct packed {
-        logic [7:0] value;
-    } or25_regs__RX_MAP__LOW__slot1__out_t;
-
-    typedef struct packed {
-        logic [7:0] value;
-    } or25_regs__RX_MAP__LOW__slot2__out_t;
-
-    typedef struct packed {
-        logic [7:0] value;
-    } or25_regs__RX_MAP__LOW__slot3__out_t;
-
-    typedef struct packed {
-        or25_regs__RX_MAP__LOW__slot0__out_t slot0;
-        or25_regs__RX_MAP__LOW__slot1__out_t slot1;
-        or25_regs__RX_MAP__LOW__slot2__out_t slot2;
-        or25_regs__RX_MAP__LOW__slot3__out_t slot3;
-    } or25_regs__RX_MAP__LOW__out_t;
-
-    typedef struct packed {
-        logic [7:0] value;
-    } or25_regs__RX_MAP__HIGH__slot4__out_t;
-
-    typedef struct packed {
-        logic [7:0] value;
-    } or25_regs__RX_MAP__HIGH__slot5__out_t;
-
-    typedef struct packed {
-        logic [7:0] value;
-    } or25_regs__RX_MAP__HIGH__slot6__out_t;
-
-    typedef struct packed {
-        logic [7:0] value;
-    } or25_regs__RX_MAP__HIGH__slot7__out_t;
-
-    typedef struct packed {
-        or25_regs__RX_MAP__HIGH__slot4__out_t slot4;
-        or25_regs__RX_MAP__HIGH__slot5__out_t slot5;
-        or25_regs__RX_MAP__HIGH__slot6__out_t slot6;
-        or25_regs__RX_MAP__HIGH__slot7__out_t slot7;
-    } or25_regs__RX_MAP__HIGH__out_t;
-
-    typedef struct packed {
-        or25_regs__RX_MAP__LOW__out_t LOW;
-        or25_regs__RX_MAP__HIGH__out_t HIGH;
+        logic req;
+        logic [2:0] addr;
+        logic req_is_wr;
+        logic [31:0] wr_data;
+        logic [31:0] wr_biten;
     } or25_regs__RX_MAP__out_t;
 
     typedef struct packed {
-        logic [7:0] value;
-    } or25_regs__TX_MAP__LOW__slot0__out_t;
-
-    typedef struct packed {
-        logic [7:0] value;
-    } or25_regs__TX_MAP__LOW__slot1__out_t;
-
-    typedef struct packed {
-        logic [7:0] value;
-    } or25_regs__TX_MAP__LOW__slot2__out_t;
-
-    typedef struct packed {
-        logic [7:0] value;
-    } or25_regs__TX_MAP__LOW__slot3__out_t;
-
-    typedef struct packed {
-        or25_regs__TX_MAP__LOW__slot0__out_t slot0;
-        or25_regs__TX_MAP__LOW__slot1__out_t slot1;
-        or25_regs__TX_MAP__LOW__slot2__out_t slot2;
-        or25_regs__TX_MAP__LOW__slot3__out_t slot3;
-    } or25_regs__TX_MAP__LOW__out_t;
-
-    typedef struct packed {
-        logic [7:0] value;
-    } or25_regs__TX_MAP__HIGH__slot4__out_t;
-
-    typedef struct packed {
-        logic [7:0] value;
-    } or25_regs__TX_MAP__HIGH__slot5__out_t;
-
-    typedef struct packed {
-        logic [7:0] value;
-    } or25_regs__TX_MAP__HIGH__slot6__out_t;
-
-    typedef struct packed {
-        logic [7:0] value;
-    } or25_regs__TX_MAP__HIGH__slot7__out_t;
-
-    typedef struct packed {
-        or25_regs__TX_MAP__HIGH__slot4__out_t slot4;
-        or25_regs__TX_MAP__HIGH__slot5__out_t slot5;
-        or25_regs__TX_MAP__HIGH__slot6__out_t slot6;
-        or25_regs__TX_MAP__HIGH__slot7__out_t slot7;
-    } or25_regs__TX_MAP__HIGH__out_t;
-
-    typedef struct packed {
-        or25_regs__TX_MAP__LOW__out_t LOW;
-        or25_regs__TX_MAP__HIGH__out_t HIGH;
+        logic req;
+        logic [2:0] addr;
+        logic req_is_wr;
+        logic [31:0] wr_data;
+        logic [31:0] wr_biten;
     } or25_regs__TX_MAP__out_t;
 
     typedef struct packed {

@@ -11,7 +11,7 @@ module or25_host_regs (
     input  wire         bus_wr,
     input  wire  [7:0]  bus_addr,
     input  wire  [31:0] bus_wdata,
-    output logic [31:0] bus_rdata,
+    output wire  [31:0] bus_rdata,
     input  wire         bus_taken,
     // Settings
     output wire         core_ctrl_run,
@@ -27,8 +27,6 @@ module or25_host_regs (
     output wire         audio_ctrl_rx_lsb_first,
     output wire         audio_ctrl_tx_lsb_first,
     output wire         audio_ctrl_tx_enable,
-    output wire  [63:0] rx_map,
-    output wire  [63:0] tx_map,
     output wire  [7:0]  line_preamble_block,
     output wire  [7:0]  line_preamble_frame,
     output wire  [7:0]  line_preamble_alt,
@@ -93,6 +91,9 @@ module or25_host_regs (
     input  wire         cnt_frame_errors_high,
     input  wire         cnt_block_count_low,
     input  wire         cnt_block_count_high,
+    // To or25_slot_map, with bus_wdata
+    output wire         map_wr,
+    output wire  [1:0]  map_addr,
     // FIFO ports
     output logic        capture_taken,
     output logic        control_taken,
@@ -110,6 +111,7 @@ module or25_host_regs (
     // see a read in every cycle without a write. That takes less logic than bus_rd.
     logic        outside;
     logic [31:0] rdata;
+    logic [31:0] regs_word, map_word;  // at most one of them is not 0
     wire         unused_stall_wr, unused_stall_rd, unused_rd_ack, unused_rd_err;
     wire         unused_wr_ack, unused_wr_err;
 
@@ -127,8 +129,8 @@ module or25_host_regs (
     );
 
     always_ff @(posedge clk) begin
-        if (rst || outside) bus_rdata <= 32'd0;
-        else bus_rdata <= rdata;
+        if (rst || outside) regs_word <= 32'd0;
+        else regs_word <= rdata;
         if (rst) begin
             capture_taken <= 1'b0;
             control_taken <= 1'b0;
@@ -137,6 +139,29 @@ module or25_host_regs (
             control_taken <= bus_taken && bus_addr == CONTROL_DATA;
         end
     end
+
+    // ---- Slot maps ----
+    // The generated block only decodes their addresses. For reading there is a memory with a word
+    // for each register number, in which only the words of the slot maps are ever written.
+    wire rx_req = settings.RX_MAP.req;
+    wire tx_req = settings.TX_MAP.req;
+    assign map_wr   = bus_wr && (rx_req || tx_req);
+    assign map_addr = {tx_req, bus_addr[0]};
+
+    (* ram_style = "block" *) logic [31:0] map_words [0:255];
+    initial for (int i = 0; i < 256; i = i + 1) map_words[i] = 32'd0;
+    always @(posedge clk) begin  // always_ff allows no initial value
+        if (map_wr) map_words[bus_addr] <= bus_wdata;
+        map_word <= map_words[bus_addr];
+    end
+    assign bus_rdata = regs_word | map_word;
+
+    assign status.RX_MAP.rd_data = 32'd0;
+    assign status.TX_MAP.rd_data = 32'd0;
+    assign status.RX_MAP.rd_ack  = rx_req && !bus_wr;
+    assign status.TX_MAP.rd_ack  = tx_req && !bus_wr;
+    assign status.RX_MAP.wr_ack  = rx_req && bus_wr;
+    assign status.TX_MAP.wr_ack  = tx_req && bus_wr;
 
     // ---- Events ----
     logic        capture_ready, control_ready;
@@ -181,22 +206,6 @@ module or25_host_regs (
     assign audio_ctrl_rx_lsb_first = settings.AUDIO_CTRL.rx_lsb_first.value;
     assign audio_ctrl_tx_lsb_first = settings.AUDIO_CTRL.tx_lsb_first.value;
     assign audio_ctrl_tx_enable = settings.AUDIO_CTRL.tx_enable.value;
-    assign rx_map[63:56] = settings.RX_MAP.HIGH.slot7.value;
-    assign rx_map[55:48] = settings.RX_MAP.HIGH.slot6.value;
-    assign rx_map[47:40] = settings.RX_MAP.HIGH.slot5.value;
-    assign rx_map[39:32] = settings.RX_MAP.HIGH.slot4.value;
-    assign rx_map[31:24] = settings.RX_MAP.LOW.slot3.value;
-    assign rx_map[23:16] = settings.RX_MAP.LOW.slot2.value;
-    assign rx_map[15:8] = settings.RX_MAP.LOW.slot1.value;
-    assign rx_map[7:0] = settings.RX_MAP.LOW.slot0.value;
-    assign tx_map[63:56] = settings.TX_MAP.HIGH.slot7.value;
-    assign tx_map[55:48] = settings.TX_MAP.HIGH.slot6.value;
-    assign tx_map[47:40] = settings.TX_MAP.HIGH.slot5.value;
-    assign tx_map[39:32] = settings.TX_MAP.HIGH.slot4.value;
-    assign tx_map[31:24] = settings.TX_MAP.LOW.slot3.value;
-    assign tx_map[23:16] = settings.TX_MAP.LOW.slot2.value;
-    assign tx_map[15:8] = settings.TX_MAP.LOW.slot1.value;
-    assign tx_map[7:0] = settings.TX_MAP.LOW.slot0.value;
     assign line_preamble_block = settings.LINE_PREAMBLE.block.value;
     assign line_preamble_frame = settings.LINE_PREAMBLE.frame.value;
     assign line_preamble_alt = settings.LINE_PREAMBLE.alt.value;
@@ -265,6 +274,7 @@ module or25_host_regs (
     assign status.BLOCK_COUNT.high.incr = cnt_block_count_high;
 
     wire unused_bus_rd = bus_rd;
+    wire unused_maps   = &{1'b0, settings.RX_MAP, settings.TX_MAP};
     // The host reads the counters inside the generated block
     wire unused_counts = &{1'b0, settings.LOCK_COUNT, settings.FRAME_ERRORS, settings.BLOCK_COUNT};
 endmodule

@@ -9,7 +9,8 @@ module or25_slot_rx (
     input  wire  [9:0]  ui_cnt,
     input  wire         bd_valid,
     input  wire  [3:0]  bd,
-    input  wire  [63:0] run_map,
+    output wire  [2:0]  map_slot,   // map_entry is its entry, one cycle later
+    input  wire  [7:0]  map_entry,
     input  wire         run_lsb_first,
     output logic [5:0]  rd_idx,
     input  wire  [7:0]  rd_data,
@@ -49,6 +50,7 @@ module or25_slot_rx (
     end
 
     // ---- Settings ----
+    assign map_slot = slot;
     logic [3:0] bd_q;  // 0: no streaming part
     logic       lsb_first;
     logic [1:0] size_less1;
@@ -59,7 +61,7 @@ module or25_slot_rx (
             bd_q      <= bd_valid && bd >= 4'd6 ? bd : 4'd0;
             lsb_first <= run_lsb_first;
         end
-        if (step[4:3] == 2'd0) {size_less1, first} <= run_map[{slot, 3'd0} +: 8];
+        if (step[4:3] == 2'd0) {size_less1, first} <= map_entry;
     end
 
     // ---- Bytes ----

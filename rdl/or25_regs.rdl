@@ -156,6 +156,7 @@ addrmap or25_regs {
 
     // One byte per slot: sample size in bytes minus 1 in bits 7 to 6, first frame byte in bits
     // 5 to 0. A first byte of 0 turns the slot off.
+    // "external": the bits are in block RAMs, or25_host_regs and or25_slot_map, not in flip-flops.
     regfile slot_map_f {
         reg {
             field { desc = "Slot 0"; } slot0[7:0] = 0;
@@ -170,8 +171,8 @@ addrmap or25_regs {
             field { desc = "Slot 7"; } slot7[31:24] = 0;
         } HIGH @ 0x4;
     };
-    slot_map_f RX_MAP @ 0x048;
-    slot_map_f TX_MAP @ 0x050;
+    external slot_map_f RX_MAP @ 0x048;
+    external slot_map_f TX_MAP @ 0x050;
 
     // --- Line format and limits --------------------------------------------------------------
     reg {

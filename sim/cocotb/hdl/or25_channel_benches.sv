@@ -56,8 +56,12 @@ module or25_slot_rx_bench;
         else rd_data <= shown[8*idx-8+:8];
     end
 
+    logic [2:0] map_slot;
+    logic [7:0] map_entry;
+    always @(posedge clk) map_entry <= run_map[{map_slot, 3'd0} +: 8];
+
     or25_slot_rx dut (
-        .clk, .rst, .ui_cnt, .bd_valid, .bd, .run_map, .run_lsb_first,
+        .clk, .rst, .ui_cnt, .bd_valid, .bd, .map_slot, .map_entry, .run_lsb_first,
         .rd_idx, .rd_data, .rd_active, .slot_valid, .slot_idx, .slot_word
     );
 endmodule
@@ -111,7 +115,15 @@ module or25_slot_tx_bench;
     or25_player #(.IN_BITS(125), .OUT_BITS(16)) player (.clk, .drive, .seen({ins_mask, ins_data}));
     assign {rst, ui_cnt, run_en, bd_valid, bd, run_map, run_lsb_first,
             cap_valid, cap_idx, cap_word, ins_req, ins_idx} = drive;
-    or25_slot_tx dut (.*);
+
+    logic [2:0] map_slot;
+    logic [7:0] map_entry;
+    always @(posedge clk) map_entry <= run_map[{map_slot, 3'd0} +: 8];
+
+    or25_slot_tx dut (
+        .clk, .rst, .ui_cnt, .run_en, .bd_valid, .bd, .map_slot, .map_entry, .run_lsb_first,
+        .cap_valid, .cap_idx, .cap_word, .ins_req, .ins_idx, .ins_mask, .ins_data
+    );
 endmodule
 
 module or25_record_fifo_bench #(
