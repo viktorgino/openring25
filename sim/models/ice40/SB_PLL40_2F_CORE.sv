@@ -24,7 +24,7 @@ module SB_PLL40_2F_CORE #(
     input wire BYPASS,
     input wire RESETB,
     input wire LATCHINPUTVALUE,
-    input wire SDO,
+    output wire SDO,
     input wire SDI,
     input wire SCLK
 );
@@ -78,8 +78,9 @@ module SB_PLL40_2F_CORE #(
     assign PLLOUTCOREB = clk_b;
     assign PLLOUTGLOBALB = clk_b;
     assign LOCK = locked;
+    assign SDO = 1'b0;
 
-    wire unused = &{1'b0, EXTFEEDBACK, DYNAMICDELAY, BYPASS, LATCHINPUTVALUE, SDO, SDI, SCLK
+    wire unused = &{1'b0, EXTFEEDBACK, DYNAMICDELAY, BYPASS, LATCHINPUTVALUE, SDI, SCLK
 `ifdef VERILATOR
         , REFERENCECLK, RESETB, DIVR, DIVF, DIVQ, FILTER_RANGE
 `endif

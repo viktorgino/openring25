@@ -194,7 +194,7 @@ The Orchestrator tracks progress by checking off these milestones sequentially. 
 ### Phase 3: Core FPGA Gateware & Register Map
 
 * \[ \] Author `rdl/or25_regs.rdl` (Status, Control, Timing Master/Slave mode, Boundary Descriptor, Sync routing matrix, Control/Async FIFO ports).
-* \[ \] Implement & verify `rtl/phy/`: Biphase TX, 4x/8x oversampling RX, preamble violation detector, and PFD error output.
+* \[x\] Implement & verify `rtl/phy/`: Biphase TX, 4x/8x oversampling RX, preamble violation detector, and PFD error output.
 * \[ \] Implement & verify `rtl/framing/`: Frame lock FSM, 16-frame block counter, deterministic ring bypass.
 * \[ \] Implement & verify `rtl/channels/`: Sync quadlet-to-I2S/TDM router, Control channel 16-frame FIFO, Async packet FIFO.
 * \[ \] Close timing in `nextpnr-ice40` at $\ge 49.152\text{ MHz}$ and pass full Cocotb regression against `ref_model`.

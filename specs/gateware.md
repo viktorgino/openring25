@@ -2,7 +2,7 @@
 # OpenRing25 Gateware Module Contracts
 
 **Document ID:** `OR25-SPEC-GW-001`  
-**Revision:** `1.0.0`  
+**Revision:** `1.1.0`  
 
 This document defines the ports and the timing of each gateware module, so that tests and RTL can be written independently. What a module computes is defined by the other documents in `/specs` and by the reference model in `ref_model/or25_ref`. If this document and the model disagree, neither is right by default: stop and ask.
 
@@ -62,7 +62,7 @@ Finds preambles in the recovered UIs, `phy_layer.md` section 5. Model: `match_pr
 | Port | Direction | Width | Meaning |
 | :--- | :---: | :---: | :--- |
 | `clk`, `rst` | in | 1 | |
-| `in_n`, `in_ui` | in | 2, 2 | `ui_n` and `ui` of `or25_cdr`. `in_n` is never 3. |
+| `in_n`, `in_ui` | in | 2, 2 | `ui_n` and `ui` of `or25_cdr`. `in_n` is never 3 and unused bits of `in_ui` are 0. |
 | `cfg_pre_block`, `cfg_pre_frame`, `cfg_pre_alt` | in | 8 each | The 8 UIs of each preamble when the UI before it is 0, first UI in bit 7. After a 1, all 8 UIs are inverted. |
 | `out_n`, `out_ui` | out | 2, 2 | `in_n` and `in_ui`, delayed |
 | `out_pre0` | out | 2 | Preamble type that ends with `out_ui[0]` |
@@ -75,14 +75,14 @@ Finds preambles in the recovered UIs, `phy_layer.md` section 5. Model: `match_pr
 
 ### 2.3 `or25_bmc_tx`
 
-Line encoder, `phy_layer.md` sections 3 and 5. Model: `bmc_encode_bits` and `encode_preamble`.
+Line encoder, `phy_layer.md` sections 4 and 5. Model: `bmc_encode_bits` and `encode_preamble`.
 
 **Source:** `ORIGINAL`
 
 | Port | Direction | Width | Meaning |
 | :--- | :---: | :---: | :--- |
 | `clk`, `rst` | in | 1 | |
-| `sym_valid` | in | 1 | A symbol of 2 UIs is present. Never set in two cycles in a row. |
+| `sym_valid` | in | 1 | A symbol of 2 UIs is present. Not set in two cycles in a row, except as below. |
 | `sym_raw` | in | 1 | 0: data bit. 1: two UIs of a preamble. |
 | `sym_first` | in | 1 | With `sym_raw`: the first of the four symbols of a preamble |
 | `sym` | in | 2 | Data bit in `sym[0]`. Or two UIs, `sym[1]` first, as they are sent after a 0. |
@@ -92,6 +92,7 @@ Line encoder, `phy_layer.md` sections 3 and 5. Model: `bmc_encode_bits` and `enc
 - Data bit: the first UI is the inverse of the last UI sent. The second UI differs from the first one if and only if the bit is 1.
 - Preamble: if the last UI sent before the symbol with `sym_first` was 1, all 8 UIs are inverted.
 - If no symbol follows two cycles after the last one, `tx_ui` goes to 0 (dark) and stays there. The next symbol then starts after a 0. The same holds after reset.
+- If a symbol does follow in the next cycle, it replaces the second UI of the symbol before it. `or25_tx_frame` needs this after a jump of its counter.
 
 ### 2.4 `or25_tx_frame`
 
@@ -118,10 +119,10 @@ Frame generator, `frame_format.yaml` and `phy_layer.md`. Model: `Or25Frame.encod
 - In the cycle with `ui_cnt = 0` the module looks at `en`. If it is 1, the module sends one whole frame. UI number $n$ of the frame is the result for the cycle with `ui_cnt = n`. Latency of `tx_ui`: at most 4.
 - `pre_type`, `bd` and `status` are sampled in the same cycle with `ui_cnt = 0`. Later changes affect the next frame only.
 - If `byte_req` is visible after edge $k$, `byte_data` is sampled by edge $k + 2$. A synchronous RAM with `byte_idx` as its read address fits. `byte_data` may have any value in other cycles.
-- Each frame asks for bytes 1 to 62, in this order, once each. The request for byte $b$ comes in or after the cycle with `ui_cnt` $= 16b - 16$, so that data passed through the node need not wait. The module computes the parity bit.
-- With `en = 0` in the cycle with `ui_cnt = 0`, there is no light for this frame and no request.
+- Each frame asks for bytes 1 to 62, in this order, once each. The request for byte $b$ is visible after the edge that samples `ui_cnt` $= 16b - 16$ or a later one, so that data passed through the node need not wait. The module computes the parity bit.
+- With `en = 0` in the cycle with `ui_cnt = 0`, there is no light for this frame and no request. If a jump of `ui_cnt` leads into this frame, the frame before is cut off at once.
 - While `en = 1`, consecutive frames follow each other without a gap, and the level before each preamble is the last UI of the frame before.
-- A jump of `ui_cnt` spoils the frame in progress. From the next `ui_cnt = 0` on, the frames are correct again.
+- A jump of `ui_cnt` spoils the frame in progress. From the next `ui_cnt = 0` on, the frames are correct again. This includes a jump that leads to 0 itself. Requests that belong to the spoiled frame may still come in the first 4 cycles after a jump.
 
 ### 2.5 `or25_pfd`
 
@@ -140,23 +141,24 @@ Phase and frequency detector, `clocking_cdr.md` section 5.1. Model: `Or25PhaseDe
 | `local_cnt` | out | 10 | Local frame counter |
 | `phase_err` | out | 10 | Signed. Keeps its last value between results. |
 | `phase_valid` | out | 1 | Set for one cycle with a new `phase_err` |
-| `slip` | out | 16 | Signed, saturates at $\pm 32767$. Keeps its last value between results. |
+| `slip` | out | 16 | Signed. Only the result saturates at $\pm 32767$, not the running count. Keeps its last value between results. |
 | `slip_valid` | out | 1 | Set for one cycle with a new `slip` |
 | `settled` | out | 1 | The model's `settled` |
 
 - `local_cnt` is the counter register itself: during cycle $k$ it shows the model's `local_cnt` of step $k$. It is 0 in cycle 0. An alignment takes effect in the cycle after the checkpoint, as in the model.
+- As in the model, an `align` request stays pending until the next checkpoint while locked, also through a loss of lock. Checkpoints may come in any cycle, and `early` and `late` may both be set (they cancel).
 - Latency of the other outputs: at most 3 and equal for all of them. Idle value: 0.
 
 ### 2.6 I/O Modules
 
-These modules contain iCE40 primitives. `clk_fast` and `clk_sys` come from the same PLL, `clk_sys` at half the rate and with aligned edges (`clocking_cdr.md` section 2.1). None of them has a reset.
+These modules contain iCE40 primitives. `clk_fast` and `clk_sys` come from the same PLL, `clk_sys` at half the rate and with aligned edges (`clocking_cdr.md` section 2.1). None of them has a reset, so no register in the way to a pin may start as X in simulation: the transmitter must be provably dark from time 0.
 
 **Source:** `ORIGINAL`
 
 | Module | Ports | Function |
 | :--- | :--- | :--- |
-| `or25_rx_io` | in `clk_fast`, `clk_sys`, `pin_rx`; out `rx_q[3:0]`, `pin_test` | Samples the receiver pin on both edges of `clk_fast`. `rx_q` changes with `clk_sys` and holds 4 samples in a row, the oldest in `rx_q[3]`. No sample is lost or repeated. `pin_test` repeats the samples at the full rate, with a constant delay. |
-| `or25_tx_io` | in `clk_fast`, `clk_sys`, `tx_ui`; out `pin_tx` | Sends `tx_ui` (changes with `clk_sys`) to the pin with a constant delay. The last register is in the I/O cell and runs on `clk_fast`. |
+| `or25_rx_io` | in `clk_fast`, `clk_sys`; inout `pin_rx` (only read, the port of the cell is an inout); out `rx_q[3:0]`, `pin_test` | Samples the receiver pin on both edges of `clk_fast`. `rx_q` changes with `clk_sys` and holds 4 samples in a row, the oldest in `rx_q[3]`. No sample is lost or repeated. `pin_test` repeats the samples at the full rate, with a constant delay. All delays are at most 8 UIs. |
+| `or25_tx_io` | in `clk_fast`, `clk_sys`, `tx_ui`; out `pin_tx` | Sends `tx_ui` (changes with `clk_sys`) to the pin with a constant delay of at most 8 UIs. The last register is in the I/O cell and runs on `clk_fast`. |
 | `or25_clk` | in `clk_ref`; out `clk_fast`, `clk_sys`, `pll_lock` | The PLL with the settings of `clocking_cdr.md` section 2.2 for a reference of $512 \cdot f_s$ |
 
 ## 3. Top Level, `or25_top`
@@ -166,5 +168,7 @@ The ports have the names in `hw/pins.pcf`. The top level grows with the gateware
 - `fot_tx` stays dark. There is no way to switch it on, because of rule 4 in `SOURCES.md` section 1.
 - `i2c_scl` and `i2c_sda` are released, `hspi_miso` is not driven, `hspi_irq_n` and `uart_tx` are 1, and the I2S outputs are 0.
 - `rx_test` repeats the received samples.
-- `led_green_n` is on (0) while preambles are being received. `led_red_n` is on while the PLL is locked and there is no light.
+- `led_green_n` is on (0) while preambles are being received: it goes on within 8 frames, stays on without flicker, and goes off within 100 frames after the last preamble. Noise can also light it, because there is no frame lock yet.
+- `led_red_n` is on while the PLL is locked and `fot_rx_status` reports no light.
+- Both LEDs are off (1) while the PLL is not locked, also if `clk_sys` has stopped. The LED pins are open drain in hardware, so 1 means released. `nextpnr-ice40` has no `SB_IO_OD` cell, so they are plain outputs.
 - The reset for `clk_sys` is held while the PLL is not locked, and released in step with `clk_sys`.

@@ -17,6 +17,10 @@ package or25_pkg;
     // Default settings, specs/clocking_cdr.md section 3.1
     localparam logic [4:0] DEF_N_CDR  = 5'd8;
     localparam logic [4:0] DEF_N_VIOL = 5'd16;
+
+    // Lint looks at one module at a time, and none of them uses all constants
+    localparam logic unused = &{1'b0, PRE_NONE, PRE_BLOCK, PRE_FRAME, PRE_ALT,
+                                DEF_PRE_BLOCK, DEF_PRE_FRAME, DEF_PRE_ALT, DEF_N_CDR, DEF_N_VIOL};
 endpackage
 
 `default_nettype wire

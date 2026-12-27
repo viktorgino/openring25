@@ -19,6 +19,6 @@ def rtl_sources(root: pathlib.Path = REPO_ROOT) -> list[pathlib.Path]:
 
 
 if __name__ == "__main__":
-    for source in rtl_sources():
-        print(source.relative_to(REPO_ROOT).as_posix())
-    sys.exit(0)
+    # Always with "\n": Git Bash on Windows would keep a "\r" in $(...)
+    names = [source.relative_to(REPO_ROOT).as_posix() for source in rtl_sources()]
+    sys.stdout.buffer.write("".join(f"{name}\n" for name in names).encode())
