@@ -61,6 +61,7 @@ class FrameReader {
 public:
     /// The settings with which the frames are recorded. Forgets a record that has begun.
     void reset(Value<CaptureCtrl> selected);
+    void reset() { reset(selected_); }
     /// A record if this was its last word. After out_of_step only reset helps.
     Result<std::optional<FrameRecord>> push(std::uint32_t word);
 

@@ -274,6 +274,37 @@ TEST_CASE("a setting that does not stay is noticed") {
     }
 }
 
+TEST_CASE("a record that a loss of the clock cut off does not spoil the next one") {
+    FakeDevice device;
+    Node node(device);
+    Settings settings;
+    settings.capture.set(CaptureCtrl::control, true);
+    REQUIRE(node.start(settings, 0) == Error::none);
+    device.memory[ClockStatus::number] = Value<ClockStatus>().set(ClockStatus::ready, true).word();
+    device.memory[CoreStatus::number] = Value<CoreStatus>().set(CoreStatus::pll_locked, true).word();
+    REQUIRE(node.poll(1).ok());
+    device.memory[CaptureData::number] = 1u << 27 | 3u << 25 | 11u << 16;  // one word follows
+    device.memory[ControlData::number] = 8u << 27;                         // 8 words follow
+
+    int frames = 0, blocks = 0;
+    const auto read = [&](std::uint32_t frame_words, std::uint32_t block_words) {
+        device.memory[CaptureLevel::number] = frame_words;
+        device.memory[ControlLevel::number] = block_words;
+        CHECK(node.read_frames([&](const FrameRecord&) { ++frames; }) == Error::none);
+        CHECK(node.read_blocks([&](const BlockRecord&) { ++blocks; }) == Error::none);
+    };
+    read(1, 4);
+    REQUIRE(node.poll(2).ok());  // nothing has happened, so they go on
+    read(2, 5 + 4);
+    CHECK((frames == 1 && blocks == 1));
+    device.memory[IrqStatus::number] = Value<IrqStatus>().set(IrqStatus::pll_lost, true).word();
+    REQUIRE(node.poll(3).ok());
+    read(1, 8);
+    CHECK((frames == 1 && blocks == 1));
+    read(1, 1);
+    CHECK((frames == 2 && blocks == 2));
+}
+
 TEST_CASE("a bus that fails at any time gives an error and no records") {
     for (int working = 0; working < 60; ++working) {
         FakeDevice device;

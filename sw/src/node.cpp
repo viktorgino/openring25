@@ -186,6 +186,10 @@ Result<Report> Node::poll(std::uint32_t now_ms) {
     if (error != Error::none) return fail(error);
 
     report.events = Value<IrqStatus>(events);
+    if (report.events.get(IrqStatus::pll_lost)) {  // the FIFOs were emptied, perhaps within a record
+        frames_.reset();
+        blocks_.reset();
+    }
     report.core = Value<CoreStatus>(core);
     report.clock = Value<ClockStatus>(clock);
     report.counts = count(counters);
