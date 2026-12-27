@@ -73,3 +73,21 @@ endfunction()
 
 or25_test(test_receiver board_tx0 test_bus.cpp test_core.cpp test_receiver.cpp)
 or25_test(test_transmitter board_tx1 test_transmitter.cpp)
+or25_test(test_sniffer board_tx0 test_sniffer.cpp)
+target_link_libraries(test_sniffer PRIVATE openring25_sniffer)
+
+# The dissector needs Wireshark, which few computers have where the driver is built
+find_program(TSHARK tshark)
+if(TSHARK)
+  add_test(NAME "the dissector shows the records of the reference model"
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/check_dissector.py ${TSHARK})
+else()
+  message(STATUS "The Wireshark dissector is not tested, because there is no tshark")
+endif()
+
+if(TARGET or25_sniff)
+  add_test(NAME "or25_sniff explains itself" COMMAND or25_sniff --help)
+  add_test(NAME "or25_sniff refuses a file that is no SPI device" COMMAND or25_sniff -d /dev/null -)
+  set_tests_properties("or25_sniff refuses a file that is no SPI device" PROPERTIES
+    PASS_REGULAR_EXPRESSION "or25_sniff: /dev/null: Inappropriate ioctl")
+endif()

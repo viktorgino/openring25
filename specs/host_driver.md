@@ -99,6 +99,7 @@ Then `poll` leads the node through these states. It must be called at least ever
 | `failed` | An error of section 4. The driver has written `CORE_CTRL = 0`, if the bus works. | `clock` after a new `start` |
 
 - If `pll_locked` goes to 0 in any later state, the state is `clock` again. `run` stays 1, because the gateware restarts by itself.
+- A loss of the clock empties the FIFOs. With the event `pll_lost`, `poll` forgets a record that has begun. The next record starts a new count of lost records.
 - The clock has 100 ms to get ready, at the start and after a loss. The gateware needs at most 20 ms after its configuration (`gateware.md` section 3.5).
 - `clock_fault` counts as an error only in the state `clock`. Later it is reported as an event.
 - `ring_closed` in one `poll` and not in the next does not mean a shutdown. `phy_layer.md` section 6.4 leaves the timing of critical unlocks to the host, and the driver leaves it to its caller.
@@ -177,7 +178,7 @@ The FIFOs are read as `host_interface.md` section 4 says. The formats are those 
 
 ## 10. Recording for Wireshark
 
-The sniffer tool writes a pcap file with the link type `LINKTYPE_USER0` (147), which is kept free for private use. A Lua dissector in `sw/` shows the contents. All numbers are big-endian, and the file has times in microseconds.
+The sniffer tool `or25_sniff` in `sw/tools` writes a pcap file with the link type `LINKTYPE_USER0` (147), which is kept free for private use. The Lua dissector `sw/wireshark/openring25.lua` shows the contents. All numbers are big-endian, and the file has times in microseconds.
 
 **Source:** `ORIGINAL`
 
@@ -189,11 +190,16 @@ The sniffer tool writes a pcap file with the link type `LINKTYPE_USER0` (147), w
 | 3 | 0 |
 | 4 and up | The record, header first |
 
-The time of a record is an estimate: the time of the read for the newest record, and one frame or block less for each sequence number before it.
+- The time of a record is an estimate: the time of the read for the newest record, and one frame or block less for each sequence number before it. If records were dropped since the last read, the newest one can be much older than the read. Then the times go on from those of the last read instead. No record gets an earlier time than the one before it in the file.
+- The sniffer is always a listener. It has no option to send.
+- It starts the node again after `out_of_step`. Any other error ends it. The file is complete up to then.
+- With `hspi_sck` at 12.5 MHz the SPI port carries about 8 words in the time of a frame at 48 kHz. The control blocks take less than 1 of them, and a frame record takes its header, 1 word for the control bytes, BD words for the streaming bytes and 15 - BD words for the packet bytes. So the streaming bytes do not fit, and with a small BD the packet bytes do not either. Then records are missing. The sniffer counts them and says so at the end.
+- The dissector shows what the driver would: the parts of a frame, the fields of a control message, and those of section 4.2 of `control_channel.md` for a normal message. It marks line code, parity and CRC errors. It does not judge a CRC itself, because its parameters are `ASSUMED`; it shows the result of the gateware.
 
 ## 11. Tests against the Gateware
 
 - The unit tests run the driver against `or25_top`, compiled with Verilator, through its SPI pins. A stand-in for the clock chip answers on I2C and makes `clk_ref`. Nothing in the test reaches into the gateware to change it.
 - The transport of the simulation keeps to the time limits of `host_interface.md` section 2, at their shortest values.
 - What the ring sends to `fot_rx` comes from the reference model, so the driver is not tested against its own idea of a frame.
+- The sniffer records the simulated ring, and its file is compared with the frames of the reference model. The dissector is tested with `tshark` on records of the reference model.
 - Failures of the bus, a wrong device and full or damaged FIFOs are tested with a transport made for the test, because the gateware does not produce them.
