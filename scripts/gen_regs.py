@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import pathlib
+import re
 import subprocess
 import sys
 import tempfile
@@ -33,9 +34,24 @@ def _with_license(path: pathlib.Path, identifier: str) -> str:
     return "\n".join((f"// SPDX-License-Identifier: {identifier}", *lines)) + "\n"
 
 
-def _with_packed_structs(text: str) -> str:
-    """Yosys and Icarus Verilog accept only packed structs, and every member here is packed."""
-    return text.replace("struct {", "struct packed {")
+def _for_all_tools(text: str) -> str:
+    """Rewrite what Yosys or Icarus Verilog 12 does not accept, without a change of function.
+
+    Packed structs: every member is packed anyway. Variables that are not automatic: in
+    always_comb this makes no difference if each one gets a value before it is read, which
+    is checked here.
+    """
+    lines = text.splitlines()
+    for number, line in enumerate(lines):
+        if match := re.fullmatch(r"\s*automatic logic (?:\[[^]]*\] )?(\w+);", line):
+            uses = (later for later in lines[number + 1 :] if re.search(rf"\b{match[1]}\b", later))
+            first = next((use for use in uses if "automatic" not in use), "")
+            if not re.match(rf"\s*{match[1]} = (?!.*\b{match[1]}\b)", first):
+                raise ValueError(f"{match[1]} is read before it gets a value: {first.strip()!r}")
+    text = text.replace("automatic logic", "logic").replace("struct {", "struct packed {")
+    if "automatic" in text:
+        raise ValueError("the generated RTL has a kind of automatic variable that is not handled")
+    return text
 
 
 def generate(rdl: pathlib.Path) -> dict[pathlib.Path, str]:
@@ -48,7 +64,7 @@ def generate(rdl: pathlib.Path) -> dict[pathlib.Path, str]:
         _peakrdl("regblock", str(rdl), "--cpuif", "passthrough", *style, "-o", str(rtl_out))
         _peakrdl("c-header", str(rdl), *style, "-o", str(header_out))
         files = {
-            RTL_DIR / path.name: _with_packed_structs(_with_license(path, "Apache-2.0"))
+            RTL_DIR / path.name: _for_all_tools(_with_license(path, "Apache-2.0"))
             for path in sorted(rtl_out.iterdir())
         }
         files[C_HEADER] = _with_license(header_out, "MIT")

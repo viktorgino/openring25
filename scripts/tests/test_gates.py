@@ -159,6 +159,21 @@ def regs_repo(tmp_path: pathlib.Path) -> pathlib.Path:
     return tmp_path
 
 
+def test_generated_rtl_is_made_acceptable_for_all_tools() -> None:
+    block = "always_comb begin\n    automatic logic [1:0] a;\n    automatic logic b;\n"
+    good = block + "    a = x.c;\n    b = '0;\n    if (b) a = a + 1;\nend\n"
+    assert gen_regs._for_all_tools(good) == good.replace("automatic ", "")
+    assert gen_regs._for_all_tools("typedef struct {\n") == "typedef struct packed {\n"
+    for bad in (
+        block + "    a = b;\n    b = '0;\nend\n",  # b is read first
+        block + "    a = a + 1;\n    b = '0;\nend\n",
+        block + "    if (c) a = '0;\n    b = '0;\nend\n",
+        block.replace("logic b", "int b") + "    a = '0;\nend\n",
+    ):
+        with pytest.raises(ValueError):
+            gen_regs._for_all_tools(bad)
+
+
 def test_regs_check_without_rdl(tmp_path: pathlib.Path) -> None:
     assert gen_regs.main(["--check"], root=tmp_path) == 0
     assert gen_regs.main([], root=tmp_path) == 1

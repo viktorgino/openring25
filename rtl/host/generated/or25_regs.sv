@@ -114,8 +114,8 @@ module or25_regs (
     logic [31:0] decoded_wr_biten;
 
     always_comb begin
-        automatic logic is_valid_addr;
-        automatic logic is_valid_rw;
+        logic is_valid_addr;
+        logic is_valid_rw;
         is_valid_addr = '1; // No valid address check
         is_valid_rw = '1; // No valid RW check
         decoded_reg_strb.ID = cpuif_req_masked & (cpuif_addr == 8'h0) & !cpuif_req_is_wr;
@@ -819,8 +819,8 @@ module or25_regs (
 
     // Field: or25_regs.SCRATCH.value
     always_comb begin
-        automatic logic [7:0] next_c;
-        automatic logic load_next_c;
+        logic [7:0] next_c;
+        logic load_next_c;
         next_c = field_storage.SCRATCH.value.value;
         load_next_c = '0;
         if(decoded_reg_strb.SCRATCH && decoded_req_is_wr) begin // SW write
@@ -841,8 +841,8 @@ module or25_regs (
     end
     // Field: or25_regs.CORE_CTRL.run
     always_comb begin
-        automatic logic [0:0] next_c;
-        automatic logic load_next_c;
+        logic [0:0] next_c;
+        logic load_next_c;
         next_c = field_storage.CORE_CTRL.run.value;
         load_next_c = '0;
         if(decoded_reg_strb.CORE_CTRL && decoded_req_is_wr) begin // SW write
@@ -864,8 +864,8 @@ module or25_regs (
     assign hwif_out.CORE_CTRL.run.value = field_storage.CORE_CTRL.run.value;
     // Field: or25_regs.CORE_CTRL.role
     always_comb begin
-        automatic logic [1:0] next_c;
-        automatic logic load_next_c;
+        logic [1:0] next_c;
+        logic load_next_c;
         next_c = field_storage.CORE_CTRL.role.value;
         load_next_c = '0;
         if(decoded_reg_strb.CORE_CTRL && decoded_req_is_wr) begin // SW write
@@ -887,8 +887,8 @@ module or25_regs (
     assign hwif_out.CORE_CTRL.role.value = field_storage.CORE_CTRL.role.value;
     // Field: or25_regs.CORE_CTRL.wake
     always_comb begin
-        automatic logic [0:0] next_c;
-        automatic logic load_next_c;
+        logic [0:0] next_c;
+        logic load_next_c;
         next_c = field_storage.CORE_CTRL.wake.value;
         load_next_c = '0;
         if(decoded_reg_strb.CORE_CTRL && decoded_req_is_wr) begin // SW write
@@ -910,8 +910,8 @@ module or25_regs (
     assign hwif_out.CORE_CTRL.wake.value = field_storage.CORE_CTRL.wake.value;
     // Field: or25_regs.CORE_CTRL.master_bd
     always_comb begin
-        automatic logic [3:0] next_c;
-        automatic logic load_next_c;
+        logic [3:0] next_c;
+        logic load_next_c;
         next_c = field_storage.CORE_CTRL.master_bd.value;
         load_next_c = '0;
         if(decoded_reg_strb.CORE_CTRL && decoded_req_is_wr) begin // SW write
@@ -933,8 +933,8 @@ module or25_regs (
     assign hwif_out.CORE_CTRL.master_bd.value = field_storage.CORE_CTRL.master_bd.value;
     // Field: or25_regs.IRQ_STATUS.lock_gained
     always_comb begin
-        automatic logic [0:0] next_c;
-        automatic logic load_next_c;
+        logic [0:0] next_c;
+        logic load_next_c;
         next_c = field_storage.IRQ_STATUS.lock_gained.value;
         load_next_c = '0;
         if(decoded_reg_strb.IRQ_STATUS && decoded_req_is_wr) begin // SW write 1 clear
@@ -959,8 +959,8 @@ module or25_regs (
     assign hwif_out.IRQ_STATUS.lock_gained.value = field_storage.IRQ_STATUS.lock_gained.value;
     // Field: or25_regs.IRQ_STATUS.lock_lost
     always_comb begin
-        automatic logic [0:0] next_c;
-        automatic logic load_next_c;
+        logic [0:0] next_c;
+        logic load_next_c;
         next_c = field_storage.IRQ_STATUS.lock_lost.value;
         load_next_c = '0;
         if(decoded_reg_strb.IRQ_STATUS && decoded_req_is_wr) begin // SW write 1 clear
@@ -985,8 +985,8 @@ module or25_regs (
     assign hwif_out.IRQ_STATUS.lock_lost.value = field_storage.IRQ_STATUS.lock_lost.value;
     // Field: or25_regs.IRQ_STATUS.ring_changed
     always_comb begin
-        automatic logic [0:0] next_c;
-        automatic logic load_next_c;
+        logic [0:0] next_c;
+        logic load_next_c;
         next_c = field_storage.IRQ_STATUS.ring_changed.value;
         load_next_c = '0;
         if(decoded_reg_strb.IRQ_STATUS && decoded_req_is_wr) begin // SW write 1 clear
@@ -1011,8 +1011,8 @@ module or25_regs (
     assign hwif_out.IRQ_STATUS.ring_changed.value = field_storage.IRQ_STATUS.ring_changed.value;
     // Field: or25_regs.IRQ_STATUS.pll_lost
     always_comb begin
-        automatic logic [0:0] next_c;
-        automatic logic load_next_c;
+        logic [0:0] next_c;
+        logic load_next_c;
         next_c = field_storage.IRQ_STATUS.pll_lost.value;
         load_next_c = '0;
         if(decoded_reg_strb.IRQ_STATUS && decoded_req_is_wr) begin // SW write 1 clear
@@ -1037,8 +1037,8 @@ module or25_regs (
     assign hwif_out.IRQ_STATUS.pll_lost.value = field_storage.IRQ_STATUS.pll_lost.value;
     // Field: or25_regs.IRQ_STATUS.capture_dropped
     always_comb begin
-        automatic logic [0:0] next_c;
-        automatic logic load_next_c;
+        logic [0:0] next_c;
+        logic load_next_c;
         next_c = field_storage.IRQ_STATUS.capture_dropped.value;
         load_next_c = '0;
         if(decoded_reg_strb.IRQ_STATUS && decoded_req_is_wr) begin // SW write 1 clear
@@ -1063,8 +1063,8 @@ module or25_regs (
     assign hwif_out.IRQ_STATUS.capture_dropped.value = field_storage.IRQ_STATUS.capture_dropped.value;
     // Field: or25_regs.IRQ_STATUS.control_dropped
     always_comb begin
-        automatic logic [0:0] next_c;
-        automatic logic load_next_c;
+        logic [0:0] next_c;
+        logic load_next_c;
         next_c = field_storage.IRQ_STATUS.control_dropped.value;
         load_next_c = '0;
         if(decoded_reg_strb.IRQ_STATUS && decoded_req_is_wr) begin // SW write 1 clear
@@ -1089,8 +1089,8 @@ module or25_regs (
     assign hwif_out.IRQ_STATUS.control_dropped.value = field_storage.IRQ_STATUS.control_dropped.value;
     // Field: or25_regs.IRQ_STATUS.clock_fault
     always_comb begin
-        automatic logic [0:0] next_c;
-        automatic logic load_next_c;
+        logic [0:0] next_c;
+        logic load_next_c;
         next_c = field_storage.IRQ_STATUS.clock_fault.value;
         load_next_c = '0;
         if(decoded_reg_strb.IRQ_STATUS && decoded_req_is_wr) begin // SW write 1 clear
@@ -1115,8 +1115,8 @@ module or25_regs (
     assign hwif_out.IRQ_STATUS.clock_fault.value = field_storage.IRQ_STATUS.clock_fault.value;
     // Field: or25_regs.IRQ_ENABLE.events
     always_comb begin
-        automatic logic [6:0] next_c;
-        automatic logic load_next_c;
+        logic [6:0] next_c;
+        logic load_next_c;
         next_c = field_storage.IRQ_ENABLE.events.value;
         load_next_c = '0;
         if(decoded_reg_strb.IRQ_ENABLE && decoded_req_is_wr) begin // SW write
@@ -1138,8 +1138,8 @@ module or25_regs (
     assign hwif_out.IRQ_ENABLE.events.value = field_storage.IRQ_ENABLE.events.value;
     // Field: or25_regs.IRQ_ENABLE.conditions
     always_comb begin
-        automatic logic [1:0] next_c;
-        automatic logic load_next_c;
+        logic [1:0] next_c;
+        logic load_next_c;
         next_c = field_storage.IRQ_ENABLE.conditions.value;
         load_next_c = '0;
         if(decoded_reg_strb.IRQ_ENABLE && decoded_req_is_wr) begin // SW write
@@ -1161,8 +1161,8 @@ module or25_regs (
     assign hwif_out.IRQ_ENABLE.conditions.value = field_storage.IRQ_ENABLE.conditions.value;
     // Field: or25_regs.CAPTURE_CTRL.streaming
     always_comb begin
-        automatic logic [0:0] next_c;
-        automatic logic load_next_c;
+        logic [0:0] next_c;
+        logic load_next_c;
         next_c = field_storage.CAPTURE_CTRL.streaming.value;
         load_next_c = '0;
         if(decoded_reg_strb.CAPTURE_CTRL && decoded_req_is_wr) begin // SW write
@@ -1184,8 +1184,8 @@ module or25_regs (
     assign hwif_out.CAPTURE_CTRL.streaming.value = field_storage.CAPTURE_CTRL.streaming.value;
     // Field: or25_regs.CAPTURE_CTRL.packet
     always_comb begin
-        automatic logic [0:0] next_c;
-        automatic logic load_next_c;
+        logic [0:0] next_c;
+        logic load_next_c;
         next_c = field_storage.CAPTURE_CTRL.packet.value;
         load_next_c = '0;
         if(decoded_reg_strb.CAPTURE_CTRL && decoded_req_is_wr) begin // SW write
@@ -1207,8 +1207,8 @@ module or25_regs (
     assign hwif_out.CAPTURE_CTRL.packet.value = field_storage.CAPTURE_CTRL.packet.value;
     // Field: or25_regs.CAPTURE_CTRL.control
     always_comb begin
-        automatic logic [0:0] next_c;
-        automatic logic load_next_c;
+        logic [0:0] next_c;
+        logic load_next_c;
         next_c = field_storage.CAPTURE_CTRL.control.value;
         load_next_c = '0;
         if(decoded_reg_strb.CAPTURE_CTRL && decoded_req_is_wr) begin // SW write
@@ -1230,8 +1230,8 @@ module or25_regs (
     assign hwif_out.CAPTURE_CTRL.control.value = field_storage.CAPTURE_CTRL.control.value;
     // Field: or25_regs.CAPTURE_CTRL.threshold
     always_comb begin
-        automatic logic [14:0] next_c;
-        automatic logic load_next_c;
+        logic [14:0] next_c;
+        logic load_next_c;
         next_c = field_storage.CAPTURE_CTRL.threshold.value;
         load_next_c = '0;
         if(decoded_reg_strb.CAPTURE_CTRL && decoded_req_is_wr) begin // SW write
@@ -1253,8 +1253,8 @@ module or25_regs (
     assign hwif_out.CAPTURE_CTRL.threshold.value = field_storage.CAPTURE_CTRL.threshold.value;
     // Field: or25_regs.CONTROL_CTRL.enable
     always_comb begin
-        automatic logic [0:0] next_c;
-        automatic logic load_next_c;
+        logic [0:0] next_c;
+        logic load_next_c;
         next_c = field_storage.CONTROL_CTRL.enable.value;
         load_next_c = '0;
         if(decoded_reg_strb.CONTROL_CTRL && decoded_req_is_wr) begin // SW write
@@ -1276,8 +1276,8 @@ module or25_regs (
     assign hwif_out.CONTROL_CTRL.enable.value = field_storage.CONTROL_CTRL.enable.value;
     // Field: or25_regs.AUDIO_CTRL.tdm
     always_comb begin
-        automatic logic [0:0] next_c;
-        automatic logic load_next_c;
+        logic [0:0] next_c;
+        logic load_next_c;
         next_c = field_storage.AUDIO_CTRL.tdm.value;
         load_next_c = '0;
         if(decoded_reg_strb.AUDIO_CTRL && decoded_req_is_wr && !(field_storage.CORE_CTRL.run.value)) begin // SW write
@@ -1299,8 +1299,8 @@ module or25_regs (
     assign hwif_out.AUDIO_CTRL.tdm.value = field_storage.AUDIO_CTRL.tdm.value;
     // Field: or25_regs.AUDIO_CTRL.mclk_512
     always_comb begin
-        automatic logic [0:0] next_c;
-        automatic logic load_next_c;
+        logic [0:0] next_c;
+        logic load_next_c;
         next_c = field_storage.AUDIO_CTRL.mclk_512.value;
         load_next_c = '0;
         if(decoded_reg_strb.AUDIO_CTRL && decoded_req_is_wr && !(field_storage.CORE_CTRL.run.value)) begin // SW write
@@ -1322,8 +1322,8 @@ module or25_regs (
     assign hwif_out.AUDIO_CTRL.mclk_512.value = field_storage.AUDIO_CTRL.mclk_512.value;
     // Field: or25_regs.AUDIO_CTRL.rx_lsb_first
     always_comb begin
-        automatic logic [0:0] next_c;
-        automatic logic load_next_c;
+        logic [0:0] next_c;
+        logic load_next_c;
         next_c = field_storage.AUDIO_CTRL.rx_lsb_first.value;
         load_next_c = '0;
         if(decoded_reg_strb.AUDIO_CTRL && decoded_req_is_wr) begin // SW write
@@ -1345,8 +1345,8 @@ module or25_regs (
     assign hwif_out.AUDIO_CTRL.rx_lsb_first.value = field_storage.AUDIO_CTRL.rx_lsb_first.value;
     // Field: or25_regs.AUDIO_CTRL.tx_lsb_first
     always_comb begin
-        automatic logic [0:0] next_c;
-        automatic logic load_next_c;
+        logic [0:0] next_c;
+        logic load_next_c;
         next_c = field_storage.AUDIO_CTRL.tx_lsb_first.value;
         load_next_c = '0;
         if(decoded_reg_strb.AUDIO_CTRL && decoded_req_is_wr) begin // SW write
@@ -1368,8 +1368,8 @@ module or25_regs (
     assign hwif_out.AUDIO_CTRL.tx_lsb_first.value = field_storage.AUDIO_CTRL.tx_lsb_first.value;
     // Field: or25_regs.AUDIO_CTRL.tx_enable
     always_comb begin
-        automatic logic [0:0] next_c;
-        automatic logic load_next_c;
+        logic [0:0] next_c;
+        logic load_next_c;
         next_c = field_storage.AUDIO_CTRL.tx_enable.value;
         load_next_c = '0;
         if(decoded_reg_strb.AUDIO_CTRL && decoded_req_is_wr) begin // SW write
@@ -1391,8 +1391,8 @@ module or25_regs (
     assign hwif_out.AUDIO_CTRL.tx_enable.value = field_storage.AUDIO_CTRL.tx_enable.value;
     // Field: or25_regs.RX_MAP.LOW.slot0
     always_comb begin
-        automatic logic [7:0] next_c;
-        automatic logic load_next_c;
+        logic [7:0] next_c;
+        logic load_next_c;
         next_c = field_storage.RX_MAP.LOW.slot0.value;
         load_next_c = '0;
         if(decoded_reg_strb.RX_MAP.LOW && decoded_req_is_wr) begin // SW write
@@ -1414,8 +1414,8 @@ module or25_regs (
     assign hwif_out.RX_MAP.LOW.slot0.value = field_storage.RX_MAP.LOW.slot0.value;
     // Field: or25_regs.RX_MAP.LOW.slot1
     always_comb begin
-        automatic logic [7:0] next_c;
-        automatic logic load_next_c;
+        logic [7:0] next_c;
+        logic load_next_c;
         next_c = field_storage.RX_MAP.LOW.slot1.value;
         load_next_c = '0;
         if(decoded_reg_strb.RX_MAP.LOW && decoded_req_is_wr) begin // SW write
@@ -1437,8 +1437,8 @@ module or25_regs (
     assign hwif_out.RX_MAP.LOW.slot1.value = field_storage.RX_MAP.LOW.slot1.value;
     // Field: or25_regs.RX_MAP.LOW.slot2
     always_comb begin
-        automatic logic [7:0] next_c;
-        automatic logic load_next_c;
+        logic [7:0] next_c;
+        logic load_next_c;
         next_c = field_storage.RX_MAP.LOW.slot2.value;
         load_next_c = '0;
         if(decoded_reg_strb.RX_MAP.LOW && decoded_req_is_wr) begin // SW write
@@ -1460,8 +1460,8 @@ module or25_regs (
     assign hwif_out.RX_MAP.LOW.slot2.value = field_storage.RX_MAP.LOW.slot2.value;
     // Field: or25_regs.RX_MAP.LOW.slot3
     always_comb begin
-        automatic logic [7:0] next_c;
-        automatic logic load_next_c;
+        logic [7:0] next_c;
+        logic load_next_c;
         next_c = field_storage.RX_MAP.LOW.slot3.value;
         load_next_c = '0;
         if(decoded_reg_strb.RX_MAP.LOW && decoded_req_is_wr) begin // SW write
@@ -1483,8 +1483,8 @@ module or25_regs (
     assign hwif_out.RX_MAP.LOW.slot3.value = field_storage.RX_MAP.LOW.slot3.value;
     // Field: or25_regs.RX_MAP.HIGH.slot4
     always_comb begin
-        automatic logic [7:0] next_c;
-        automatic logic load_next_c;
+        logic [7:0] next_c;
+        logic load_next_c;
         next_c = field_storage.RX_MAP.HIGH.slot4.value;
         load_next_c = '0;
         if(decoded_reg_strb.RX_MAP.HIGH && decoded_req_is_wr) begin // SW write
@@ -1506,8 +1506,8 @@ module or25_regs (
     assign hwif_out.RX_MAP.HIGH.slot4.value = field_storage.RX_MAP.HIGH.slot4.value;
     // Field: or25_regs.RX_MAP.HIGH.slot5
     always_comb begin
-        automatic logic [7:0] next_c;
-        automatic logic load_next_c;
+        logic [7:0] next_c;
+        logic load_next_c;
         next_c = field_storage.RX_MAP.HIGH.slot5.value;
         load_next_c = '0;
         if(decoded_reg_strb.RX_MAP.HIGH && decoded_req_is_wr) begin // SW write
@@ -1529,8 +1529,8 @@ module or25_regs (
     assign hwif_out.RX_MAP.HIGH.slot5.value = field_storage.RX_MAP.HIGH.slot5.value;
     // Field: or25_regs.RX_MAP.HIGH.slot6
     always_comb begin
-        automatic logic [7:0] next_c;
-        automatic logic load_next_c;
+        logic [7:0] next_c;
+        logic load_next_c;
         next_c = field_storage.RX_MAP.HIGH.slot6.value;
         load_next_c = '0;
         if(decoded_reg_strb.RX_MAP.HIGH && decoded_req_is_wr) begin // SW write
@@ -1552,8 +1552,8 @@ module or25_regs (
     assign hwif_out.RX_MAP.HIGH.slot6.value = field_storage.RX_MAP.HIGH.slot6.value;
     // Field: or25_regs.RX_MAP.HIGH.slot7
     always_comb begin
-        automatic logic [7:0] next_c;
-        automatic logic load_next_c;
+        logic [7:0] next_c;
+        logic load_next_c;
         next_c = field_storage.RX_MAP.HIGH.slot7.value;
         load_next_c = '0;
         if(decoded_reg_strb.RX_MAP.HIGH && decoded_req_is_wr) begin // SW write
@@ -1575,8 +1575,8 @@ module or25_regs (
     assign hwif_out.RX_MAP.HIGH.slot7.value = field_storage.RX_MAP.HIGH.slot7.value;
     // Field: or25_regs.TX_MAP.LOW.slot0
     always_comb begin
-        automatic logic [7:0] next_c;
-        automatic logic load_next_c;
+        logic [7:0] next_c;
+        logic load_next_c;
         next_c = field_storage.TX_MAP.LOW.slot0.value;
         load_next_c = '0;
         if(decoded_reg_strb.TX_MAP.LOW && decoded_req_is_wr) begin // SW write
@@ -1598,8 +1598,8 @@ module or25_regs (
     assign hwif_out.TX_MAP.LOW.slot0.value = field_storage.TX_MAP.LOW.slot0.value;
     // Field: or25_regs.TX_MAP.LOW.slot1
     always_comb begin
-        automatic logic [7:0] next_c;
-        automatic logic load_next_c;
+        logic [7:0] next_c;
+        logic load_next_c;
         next_c = field_storage.TX_MAP.LOW.slot1.value;
         load_next_c = '0;
         if(decoded_reg_strb.TX_MAP.LOW && decoded_req_is_wr) begin // SW write
@@ -1621,8 +1621,8 @@ module or25_regs (
     assign hwif_out.TX_MAP.LOW.slot1.value = field_storage.TX_MAP.LOW.slot1.value;
     // Field: or25_regs.TX_MAP.LOW.slot2
     always_comb begin
-        automatic logic [7:0] next_c;
-        automatic logic load_next_c;
+        logic [7:0] next_c;
+        logic load_next_c;
         next_c = field_storage.TX_MAP.LOW.slot2.value;
         load_next_c = '0;
         if(decoded_reg_strb.TX_MAP.LOW && decoded_req_is_wr) begin // SW write
@@ -1644,8 +1644,8 @@ module or25_regs (
     assign hwif_out.TX_MAP.LOW.slot2.value = field_storage.TX_MAP.LOW.slot2.value;
     // Field: or25_regs.TX_MAP.LOW.slot3
     always_comb begin
-        automatic logic [7:0] next_c;
-        automatic logic load_next_c;
+        logic [7:0] next_c;
+        logic load_next_c;
         next_c = field_storage.TX_MAP.LOW.slot3.value;
         load_next_c = '0;
         if(decoded_reg_strb.TX_MAP.LOW && decoded_req_is_wr) begin // SW write
@@ -1667,8 +1667,8 @@ module or25_regs (
     assign hwif_out.TX_MAP.LOW.slot3.value = field_storage.TX_MAP.LOW.slot3.value;
     // Field: or25_regs.TX_MAP.HIGH.slot4
     always_comb begin
-        automatic logic [7:0] next_c;
-        automatic logic load_next_c;
+        logic [7:0] next_c;
+        logic load_next_c;
         next_c = field_storage.TX_MAP.HIGH.slot4.value;
         load_next_c = '0;
         if(decoded_reg_strb.TX_MAP.HIGH && decoded_req_is_wr) begin // SW write
@@ -1690,8 +1690,8 @@ module or25_regs (
     assign hwif_out.TX_MAP.HIGH.slot4.value = field_storage.TX_MAP.HIGH.slot4.value;
     // Field: or25_regs.TX_MAP.HIGH.slot5
     always_comb begin
-        automatic logic [7:0] next_c;
-        automatic logic load_next_c;
+        logic [7:0] next_c;
+        logic load_next_c;
         next_c = field_storage.TX_MAP.HIGH.slot5.value;
         load_next_c = '0;
         if(decoded_reg_strb.TX_MAP.HIGH && decoded_req_is_wr) begin // SW write
@@ -1713,8 +1713,8 @@ module or25_regs (
     assign hwif_out.TX_MAP.HIGH.slot5.value = field_storage.TX_MAP.HIGH.slot5.value;
     // Field: or25_regs.TX_MAP.HIGH.slot6
     always_comb begin
-        automatic logic [7:0] next_c;
-        automatic logic load_next_c;
+        logic [7:0] next_c;
+        logic load_next_c;
         next_c = field_storage.TX_MAP.HIGH.slot6.value;
         load_next_c = '0;
         if(decoded_reg_strb.TX_MAP.HIGH && decoded_req_is_wr) begin // SW write
@@ -1736,8 +1736,8 @@ module or25_regs (
     assign hwif_out.TX_MAP.HIGH.slot6.value = field_storage.TX_MAP.HIGH.slot6.value;
     // Field: or25_regs.TX_MAP.HIGH.slot7
     always_comb begin
-        automatic logic [7:0] next_c;
-        automatic logic load_next_c;
+        logic [7:0] next_c;
+        logic load_next_c;
         next_c = field_storage.TX_MAP.HIGH.slot7.value;
         load_next_c = '0;
         if(decoded_reg_strb.TX_MAP.HIGH && decoded_req_is_wr) begin // SW write
@@ -1759,8 +1759,8 @@ module or25_regs (
     assign hwif_out.TX_MAP.HIGH.slot7.value = field_storage.TX_MAP.HIGH.slot7.value;
     // Field: or25_regs.LINE_PREAMBLE.block
     always_comb begin
-        automatic logic [7:0] next_c;
-        automatic logic load_next_c;
+        logic [7:0] next_c;
+        logic load_next_c;
         next_c = field_storage.LINE_PREAMBLE.block.value;
         load_next_c = '0;
         if(decoded_reg_strb.LINE_PREAMBLE && decoded_req_is_wr && !(field_storage.CORE_CTRL.run.value)) begin // SW write
@@ -1782,8 +1782,8 @@ module or25_regs (
     assign hwif_out.LINE_PREAMBLE.block.value = field_storage.LINE_PREAMBLE.block.value;
     // Field: or25_regs.LINE_PREAMBLE.frame
     always_comb begin
-        automatic logic [7:0] next_c;
-        automatic logic load_next_c;
+        logic [7:0] next_c;
+        logic load_next_c;
         next_c = field_storage.LINE_PREAMBLE.frame.value;
         load_next_c = '0;
         if(decoded_reg_strb.LINE_PREAMBLE && decoded_req_is_wr && !(field_storage.CORE_CTRL.run.value)) begin // SW write
@@ -1805,8 +1805,8 @@ module or25_regs (
     assign hwif_out.LINE_PREAMBLE.frame.value = field_storage.LINE_PREAMBLE.frame.value;
     // Field: or25_regs.LINE_PREAMBLE.alt
     always_comb begin
-        automatic logic [7:0] next_c;
-        automatic logic load_next_c;
+        logic [7:0] next_c;
+        logic load_next_c;
         next_c = field_storage.LINE_PREAMBLE.alt.value;
         load_next_c = '0;
         if(decoded_reg_strb.LINE_PREAMBLE && decoded_req_is_wr && !(field_storage.CORE_CTRL.run.value)) begin // SW write
@@ -1828,8 +1828,8 @@ module or25_regs (
     assign hwif_out.LINE_PREAMBLE.alt.value = field_storage.LINE_PREAMBLE.alt.value;
     // Field: or25_regs.LINE_FORMAT.msb_first
     always_comb begin
-        automatic logic [0:0] next_c;
-        automatic logic load_next_c;
+        logic [0:0] next_c;
+        logic load_next_c;
         next_c = field_storage.LINE_FORMAT.msb_first.value;
         load_next_c = '0;
         if(decoded_reg_strb.LINE_FORMAT && decoded_req_is_wr && !(field_storage.CORE_CTRL.run.value)) begin // SW write
@@ -1851,8 +1851,8 @@ module or25_regs (
     assign hwif_out.LINE_FORMAT.msb_first.value = field_storage.LINE_FORMAT.msb_first.value;
     // Field: or25_regs.LINE_FORMAT.parity_bd
     always_comb begin
-        automatic logic [0:0] next_c;
-        automatic logic load_next_c;
+        logic [0:0] next_c;
+        logic load_next_c;
         next_c = field_storage.LINE_FORMAT.parity_bd.value;
         load_next_c = '0;
         if(decoded_reg_strb.LINE_FORMAT && decoded_req_is_wr && !(field_storage.CORE_CTRL.run.value)) begin // SW write
@@ -1874,8 +1874,8 @@ module or25_regs (
     assign hwif_out.LINE_FORMAT.parity_bd.value = field_storage.LINE_FORMAT.parity_bd.value;
     // Field: or25_regs.CDR_LIMITS.n_cdr
     always_comb begin
-        automatic logic [4:0] next_c;
-        automatic logic load_next_c;
+        logic [4:0] next_c;
+        logic load_next_c;
         next_c = field_storage.CDR_LIMITS.n_cdr.value;
         load_next_c = '0;
         if(decoded_reg_strb.CDR_LIMITS && decoded_req_is_wr && !(field_storage.CORE_CTRL.run.value)) begin // SW write
@@ -1897,8 +1897,8 @@ module or25_regs (
     assign hwif_out.CDR_LIMITS.n_cdr.value = field_storage.CDR_LIMITS.n_cdr.value;
     // Field: or25_regs.CDR_LIMITS.n_viol
     always_comb begin
-        automatic logic [4:0] next_c;
-        automatic logic load_next_c;
+        logic [4:0] next_c;
+        logic load_next_c;
         next_c = field_storage.CDR_LIMITS.n_viol.value;
         load_next_c = '0;
         if(decoded_reg_strb.CDR_LIMITS && decoded_req_is_wr && !(field_storage.CORE_CTRL.run.value)) begin // SW write
@@ -1920,8 +1920,8 @@ module or25_regs (
     assign hwif_out.CDR_LIMITS.n_viol.value = field_storage.CDR_LIMITS.n_viol.value;
     // Field: or25_regs.LOCK_LIMITS.k_lock
     always_comb begin
-        automatic logic [3:0] next_c;
-        automatic logic load_next_c;
+        logic [3:0] next_c;
+        logic load_next_c;
         next_c = field_storage.LOCK_LIMITS.k_lock.value;
         load_next_c = '0;
         if(decoded_reg_strb.LOCK_LIMITS && decoded_req_is_wr && !(field_storage.CORE_CTRL.run.value)) begin // SW write
@@ -1943,8 +1943,8 @@ module or25_regs (
     assign hwif_out.LOCK_LIMITS.k_lock.value = field_storage.LOCK_LIMITS.k_lock.value;
     // Field: or25_regs.LOCK_LIMITS.k_loss
     always_comb begin
-        automatic logic [3:0] next_c;
-        automatic logic load_next_c;
+        logic [3:0] next_c;
+        logic load_next_c;
         next_c = field_storage.LOCK_LIMITS.k_loss.value;
         load_next_c = '0;
         if(decoded_reg_strb.LOCK_LIMITS && decoded_req_is_wr && !(field_storage.CORE_CTRL.run.value)) begin // SW write
@@ -1966,8 +1966,8 @@ module or25_regs (
     assign hwif_out.LOCK_LIMITS.k_loss.value = field_storage.LOCK_LIMITS.k_loss.value;
     // Field: or25_regs.LOCK_LIMITS.k_miss
     always_comb begin
-        automatic logic [3:0] next_c;
-        automatic logic load_next_c;
+        logic [3:0] next_c;
+        logic load_next_c;
         next_c = field_storage.LOCK_LIMITS.k_miss.value;
         load_next_c = '0;
         if(decoded_reg_strb.LOCK_LIMITS && decoded_req_is_wr && !(field_storage.CORE_CTRL.run.value)) begin // SW write
@@ -1989,8 +1989,8 @@ module or25_regs (
     assign hwif_out.LOCK_LIMITS.k_miss.value = field_storage.LOCK_LIMITS.k_miss.value;
     // Field: or25_regs.LOCK_LIMITS.los_timeout
     always_comb begin
-        automatic logic [7:0] next_c;
-        automatic logic load_next_c;
+        logic [7:0] next_c;
+        logic load_next_c;
         next_c = field_storage.LOCK_LIMITS.los_timeout.value;
         load_next_c = '0;
         if(decoded_reg_strb.LOCK_LIMITS && decoded_req_is_wr && !(field_storage.CORE_CTRL.run.value)) begin // SW write
@@ -2012,8 +2012,8 @@ module or25_regs (
     assign hwif_out.LOCK_LIMITS.los_timeout.value = field_storage.LOCK_LIMITS.los_timeout.value;
     // Field: or25_regs.STABLE_LIMIT.n_stable
     always_comb begin
-        automatic logic [13:0] next_c;
-        automatic logic load_next_c;
+        logic [13:0] next_c;
+        logic load_next_c;
         next_c = field_storage.STABLE_LIMIT.n_stable.value;
         load_next_c = '0;
         if(decoded_reg_strb.STABLE_LIMIT && decoded_req_is_wr && !(field_storage.CORE_CTRL.run.value)) begin // SW write
@@ -2035,8 +2035,8 @@ module or25_regs (
     assign hwif_out.STABLE_LIMIT.n_stable.value = field_storage.STABLE_LIMIT.n_stable.value;
     // Field: or25_regs.CRC_POLY.poly
     always_comb begin
-        automatic logic [15:0] next_c;
-        automatic logic load_next_c;
+        logic [15:0] next_c;
+        logic load_next_c;
         next_c = field_storage.CRC_POLY.poly.value;
         load_next_c = '0;
         if(decoded_reg_strb.CRC_POLY && decoded_req_is_wr && !(field_storage.CORE_CTRL.run.value)) begin // SW write
@@ -2058,8 +2058,8 @@ module or25_regs (
     assign hwif_out.CRC_POLY.poly.value = field_storage.CRC_POLY.poly.value;
     // Field: or25_regs.CRC_POLY.init
     always_comb begin
-        automatic logic [15:0] next_c;
-        automatic logic load_next_c;
+        logic [15:0] next_c;
+        logic load_next_c;
         next_c = field_storage.CRC_POLY.init.value;
         load_next_c = '0;
         if(decoded_reg_strb.CRC_POLY && decoded_req_is_wr && !(field_storage.CORE_CTRL.run.value)) begin // SW write
@@ -2081,8 +2081,8 @@ module or25_regs (
     assign hwif_out.CRC_POLY.init.value = field_storage.CRC_POLY.init.value;
     // Field: or25_regs.CRC_FORMAT.xorout
     always_comb begin
-        automatic logic [15:0] next_c;
-        automatic logic load_next_c;
+        logic [15:0] next_c;
+        logic load_next_c;
         next_c = field_storage.CRC_FORMAT.xorout.value;
         load_next_c = '0;
         if(decoded_reg_strb.CRC_FORMAT && decoded_req_is_wr && !(field_storage.CORE_CTRL.run.value)) begin // SW write
@@ -2104,8 +2104,8 @@ module or25_regs (
     assign hwif_out.CRC_FORMAT.xorout.value = field_storage.CRC_FORMAT.xorout.value;
     // Field: or25_regs.CRC_FORMAT.refin
     always_comb begin
-        automatic logic [0:0] next_c;
-        automatic logic load_next_c;
+        logic [0:0] next_c;
+        logic load_next_c;
         next_c = field_storage.CRC_FORMAT.refin.value;
         load_next_c = '0;
         if(decoded_reg_strb.CRC_FORMAT && decoded_req_is_wr && !(field_storage.CORE_CTRL.run.value)) begin // SW write
@@ -2127,8 +2127,8 @@ module or25_regs (
     assign hwif_out.CRC_FORMAT.refin.value = field_storage.CRC_FORMAT.refin.value;
     // Field: or25_regs.CRC_FORMAT.refout
     always_comb begin
-        automatic logic [0:0] next_c;
-        automatic logic load_next_c;
+        logic [0:0] next_c;
+        logic load_next_c;
         next_c = field_storage.CRC_FORMAT.refout.value;
         load_next_c = '0;
         if(decoded_reg_strb.CRC_FORMAT && decoded_req_is_wr && !(field_storage.CORE_CTRL.run.value)) begin // SW write
@@ -2150,8 +2150,8 @@ module or25_regs (
     assign hwif_out.CRC_FORMAT.refout.value = field_storage.CRC_FORMAT.refout.value;
     // Field: or25_regs.CRC_FORMAT.first
     always_comb begin
-        automatic logic [4:0] next_c;
-        automatic logic load_next_c;
+        logic [4:0] next_c;
+        logic load_next_c;
         next_c = field_storage.CRC_FORMAT.first.value;
         load_next_c = '0;
         if(decoded_reg_strb.CRC_FORMAT && decoded_req_is_wr && !(field_storage.CORE_CTRL.run.value)) begin // SW write
@@ -2173,8 +2173,8 @@ module or25_regs (
     assign hwif_out.CRC_FORMAT.first.value = field_storage.CRC_FORMAT.first.value;
     // Field: or25_regs.CRC_FORMAT.last
     always_comb begin
-        automatic logic [4:0] next_c;
-        automatic logic load_next_c;
+        logic [4:0] next_c;
+        logic load_next_c;
         next_c = field_storage.CRC_FORMAT.last.value;
         load_next_c = '0;
         if(decoded_reg_strb.CRC_FORMAT && decoded_req_is_wr && !(field_storage.CORE_CTRL.run.value)) begin // SW write
@@ -2196,8 +2196,8 @@ module or25_regs (
     assign hwif_out.CRC_FORMAT.last.value = field_storage.CRC_FORMAT.last.value;
     // Field: or25_regs.CLOCK_CTRL.rate
     always_comb begin
-        automatic logic [0:0] next_c;
-        automatic logic load_next_c;
+        logic [0:0] next_c;
+        logic load_next_c;
         next_c = field_storage.CLOCK_CTRL.rate.value;
         load_next_c = '0;
         if(decoded_reg_strb.CLOCK_CTRL && decoded_req_is_wr) begin // SW write
@@ -2219,8 +2219,8 @@ module or25_regs (
     assign hwif_out.CLOCK_CTRL.rate.value = field_storage.CLOCK_CTRL.rate.value;
     // Field: or25_regs.CLOCK_CTRL.track
     always_comb begin
-        automatic logic [0:0] next_c;
-        automatic logic load_next_c;
+        logic [0:0] next_c;
+        logic load_next_c;
         next_c = field_storage.CLOCK_CTRL.track.value;
         load_next_c = '0;
         if(decoded_reg_strb.CLOCK_CTRL && decoded_req_is_wr) begin // SW write
@@ -2242,8 +2242,8 @@ module or25_regs (
     assign hwif_out.CLOCK_CTRL.track.value = field_storage.CLOCK_CTRL.track.value;
     // Field: or25_regs.CLOCK_CTRL.fast_kp
     always_comb begin
-        automatic logic [3:0] next_c;
-        automatic logic load_next_c;
+        logic [3:0] next_c;
+        logic load_next_c;
         next_c = field_storage.CLOCK_CTRL.fast_kp.value;
         load_next_c = '0;
         if(decoded_reg_strb.CLOCK_CTRL && decoded_req_is_wr) begin // SW write
@@ -2265,8 +2265,8 @@ module or25_regs (
     assign hwif_out.CLOCK_CTRL.fast_kp.value = field_storage.CLOCK_CTRL.fast_kp.value;
     // Field: or25_regs.CLOCK_CTRL.fast_ki
     always_comb begin
-        automatic logic [3:0] next_c;
-        automatic logic load_next_c;
+        logic [3:0] next_c;
+        logic load_next_c;
         next_c = field_storage.CLOCK_CTRL.fast_ki.value;
         load_next_c = '0;
         if(decoded_reg_strb.CLOCK_CTRL && decoded_req_is_wr) begin // SW write
@@ -2288,8 +2288,8 @@ module or25_regs (
     assign hwif_out.CLOCK_CTRL.fast_ki.value = field_storage.CLOCK_CTRL.fast_ki.value;
     // Field: or25_regs.CLOCK_CTRL.narrow_kp
     always_comb begin
-        automatic logic [3:0] next_c;
-        automatic logic load_next_c;
+        logic [3:0] next_c;
+        logic load_next_c;
         next_c = field_storage.CLOCK_CTRL.narrow_kp.value;
         load_next_c = '0;
         if(decoded_reg_strb.CLOCK_CTRL && decoded_req_is_wr) begin // SW write
@@ -2311,8 +2311,8 @@ module or25_regs (
     assign hwif_out.CLOCK_CTRL.narrow_kp.value = field_storage.CLOCK_CTRL.narrow_kp.value;
     // Field: or25_regs.CLOCK_CTRL.narrow_ki
     always_comb begin
-        automatic logic [3:0] next_c;
-        automatic logic load_next_c;
+        logic [3:0] next_c;
+        logic load_next_c;
         next_c = field_storage.CLOCK_CTRL.narrow_ki.value;
         load_next_c = '0;
         if(decoded_reg_strb.CLOCK_CTRL && decoded_req_is_wr) begin // SW write
@@ -2334,8 +2334,8 @@ module or25_regs (
     assign hwif_out.CLOCK_CTRL.narrow_ki.value = field_storage.CLOCK_CTRL.narrow_ki.value;
     // Field: or25_regs.CLOCK_TRIM.trim
     always_comb begin
-        automatic logic [16:0] next_c;
-        automatic logic load_next_c;
+        logic [16:0] next_c;
+        logic load_next_c;
         next_c = field_storage.CLOCK_TRIM.trim.value;
         load_next_c = '0;
         if(decoded_reg_strb.CLOCK_TRIM && decoded_req_is_wr) begin // SW write
@@ -2357,8 +2357,8 @@ module or25_regs (
     assign hwif_out.CLOCK_TRIM.trim.value = field_storage.CLOCK_TRIM.trim.value;
     // Field: or25_regs.PHASE_LIMITS.target_offset
     always_comb begin
-        automatic logic [9:0] next_c;
-        automatic logic load_next_c;
+        logic [9:0] next_c;
+        logic load_next_c;
         next_c = field_storage.PHASE_LIMITS.target_offset.value;
         load_next_c = '0;
         if(decoded_reg_strb.PHASE_LIMITS && decoded_req_is_wr && !(field_storage.CORE_CTRL.run.value)) begin // SW write
@@ -2380,8 +2380,8 @@ module or25_regs (
     assign hwif_out.PHASE_LIMITS.target_offset.value = field_storage.PHASE_LIMITS.target_offset.value;
     // Field: or25_regs.PHASE_LIMITS.settle_limit
     always_comb begin
-        automatic logic [8:0] next_c;
-        automatic logic load_next_c;
+        logic [8:0] next_c;
+        logic load_next_c;
         next_c = field_storage.PHASE_LIMITS.settle_limit.value;
         load_next_c = '0;
         if(decoded_reg_strb.PHASE_LIMITS && decoded_req_is_wr && !(field_storage.CORE_CTRL.run.value)) begin // SW write
@@ -2403,8 +2403,8 @@ module or25_regs (
     assign hwif_out.PHASE_LIMITS.settle_limit.value = field_storage.PHASE_LIMITS.settle_limit.value;
     // Field: or25_regs.SETTLE_FRAMES.settle_frames
     always_comb begin
-        automatic logic [11:0] next_c;
-        automatic logic load_next_c;
+        logic [11:0] next_c;
+        logic load_next_c;
         next_c = field_storage.SETTLE_FRAMES.settle_frames.value;
         load_next_c = '0;
         if(decoded_reg_strb.SETTLE_FRAMES && decoded_req_is_wr && !(field_storage.CORE_CTRL.run.value)) begin // SW write
@@ -2426,8 +2426,8 @@ module or25_regs (
     assign hwif_out.SETTLE_FRAMES.settle_frames.value = field_storage.SETTLE_FRAMES.settle_frames.value;
     // Field: or25_regs.LOCK_COUNT.low
     always_comb begin
-        automatic logic [15:0] next_c;
-        automatic logic load_next_c;
+        logic [15:0] next_c;
+        logic load_next_c;
         next_c = field_storage.LOCK_COUNT.low.value;
         load_next_c = '0;
 
@@ -2454,8 +2454,8 @@ module or25_regs (
     assign hwif_out.LOCK_COUNT.low.value = field_storage.LOCK_COUNT.low.value;
     // Field: or25_regs.LOCK_COUNT.high
     always_comb begin
-        automatic logic [15:0] next_c;
-        automatic logic load_next_c;
+        logic [15:0] next_c;
+        logic load_next_c;
         next_c = field_storage.LOCK_COUNT.high.value;
         load_next_c = '0;
 
@@ -2482,8 +2482,8 @@ module or25_regs (
     assign hwif_out.LOCK_COUNT.high.value = field_storage.LOCK_COUNT.high.value;
     // Field: or25_regs.FRAME_ERRORS.low
     always_comb begin
-        automatic logic [15:0] next_c;
-        automatic logic load_next_c;
+        logic [15:0] next_c;
+        logic load_next_c;
         next_c = field_storage.FRAME_ERRORS.low.value;
         load_next_c = '0;
 
@@ -2510,8 +2510,8 @@ module or25_regs (
     assign hwif_out.FRAME_ERRORS.low.value = field_storage.FRAME_ERRORS.low.value;
     // Field: or25_regs.FRAME_ERRORS.high
     always_comb begin
-        automatic logic [15:0] next_c;
-        automatic logic load_next_c;
+        logic [15:0] next_c;
+        logic load_next_c;
         next_c = field_storage.FRAME_ERRORS.high.value;
         load_next_c = '0;
 
@@ -2538,8 +2538,8 @@ module or25_regs (
     assign hwif_out.FRAME_ERRORS.high.value = field_storage.FRAME_ERRORS.high.value;
     // Field: or25_regs.BLOCK_COUNT.low
     always_comb begin
-        automatic logic [15:0] next_c;
-        automatic logic load_next_c;
+        logic [15:0] next_c;
+        logic load_next_c;
         next_c = field_storage.BLOCK_COUNT.low.value;
         load_next_c = '0;
 
@@ -2566,8 +2566,8 @@ module or25_regs (
     assign hwif_out.BLOCK_COUNT.low.value = field_storage.BLOCK_COUNT.low.value;
     // Field: or25_regs.BLOCK_COUNT.high
     always_comb begin
-        automatic logic [15:0] next_c;
-        automatic logic load_next_c;
+        logic [15:0] next_c;
+        logic load_next_c;
         next_c = field_storage.BLOCK_COUNT.high.value;
         load_next_c = '0;
 
@@ -2611,7 +2611,7 @@ module or25_regs (
     logic readback_done;
     logic [31:0] readback_data;
     always_comb begin
-        automatic logic [31:0] readback_data_var;
+        logic [31:0] readback_data_var;
         readback_data_var = '0;
         if(rd_mux_addr == 8'h0) begin
             readback_data_var[31:0] = 32'h4f523235;
