@@ -69,12 +69,14 @@ On Windows, KiCad 9.0.0 can crash on the first `sch erc` run with an empty confi
 ## 6. C++20 Driver & Virtual-Hardware Gate
 
 ```bash
-cmake -B sw/build -S sw -DCMAKE_CXX_STANDARD=20
-cmake --build sw/build
-ctest --test-dir sw/build --output-on-failure
+cmake -B sw/build -S sw
+cmake --build sw/build --parallel
+ctest --test-dir sw/build --output-on-failure --parallel 4
 ```
 
 Pass criteria: compiles cleanly as C++20 (`-fno-exceptions -fno-rtti` safe core) and all tests pass.
+
+The tests run the driver against `or25_top`, compiled with Verilator, so they also find changes of the gateware that break the driver. They need Verilator, Python with `ref_model`, and an internet connection for the first configuration (Catch2). Set `VERILATOR_ROOT` if the build does not find Verilator, for example to `/opt/oss-cad-suite/share/verilator`. The Wireshark dissector is tested only if there is a `tshark`, in `PATH` or given with `-DTSHARK=...`; look for the test "the dissector shows the records of the reference model". `or25_sniff` is built only on Linux.
 
 ## Failure & Escalation Procedure
 

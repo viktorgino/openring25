@@ -220,13 +220,31 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Cache OSS CAD Suite
+        id: cache-oss-cad
+        uses: actions/cache@v4
+        with:
+          path: /opt/oss-cad-suite
+          key: oss-cad-suite-linux-x64-${{ env.OSS_CAD_SUITE_DATE }}
+      - name: Download OSS CAD Suite
+        if: steps.cache-oss-cad.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          sudo mkdir -p /opt
+          curl -fL "https://github.com/YosysHQ/oss-cad-suite-build/releases/download/${OSS_CAD_SUITE_TAG}/oss-cad-suite-linux-x64-${OSS_CAD_SUITE_DATE}.tgz" -o /tmp/oss-cad-suite.tgz
+          sudo tar -xzf /tmp/oss-cad-suite.tgz -C /opt
+          rm -f /tmp/oss-cad-suite.tgz
+      # The tests run the driver against the gateware, compiled with Verilator, and the dissector in tshark
       - name: Configure, build, and test C++20 driver
         shell: bash
         run: |
-          if [ ! -f sw/CMakeLists.txt ]; then
-            echo "Phase 0: sw/CMakeLists.txt not present yet — skipping gate."
-            exit 0
-          fi
-          cmake -B sw/build -S sw -DCMAKE_CXX_STANDARD=20
-          cmake --build sw/build
-          ctest --test-dir sw/build --output-on-failure
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends tshark
+          python3 -m pip install -e ref_model
+          export VERILATOR_ROOT=/opt/oss-cad-suite/share/verilator
+          cmake -B sw/build -S sw -DTSHARK=/usr/bin/tshark
+          cmake --build sw/build --parallel
+          ctest --test-dir sw/build --output-on-failure --parallel 4
