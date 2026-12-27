@@ -49,6 +49,7 @@ from .control import (
     delivery_result,
 )
 from .frame import (
+    ASSUMED_FRAME_PROFILE,
     BD_MAX,
     BD_MIN,
     BD_STARTUP,
@@ -59,16 +60,19 @@ from .frame import (
     SHARED_PAYLOAD_BYTES,
     SHARED_PAYLOAD_QUADLETS,
     FrameControlStatus,
+    FrameWireProfile,
     Or25Frame,
     Or25FrameError,
     Or25ParityError,
     compute_frame_parity,
 )
+from .pfd import Or25PhaseDetector, PhaseDetectorOutput, slip_to_ppm, wrap_phase
 from .ring import LOCK_STABLE_FRAMES, Or25RingMonitor
 from .spec_loader import DEFAULT_FRAME_SPEC_PATH, load_frame_format_spec
 
 __all__ = [
     "ADDRESS_MAP",
+    "ASSUMED_FRAME_PROFILE",
     "ASSUMED_WIRE_PROFILE",
     "BD_MAX",
     "BD_MIN",
@@ -99,6 +103,7 @@ __all__ = [
     "FrameControlStatus",
     "FrameLockOutput",
     "FrameLockState",
+    "FrameWireProfile",
     "NodeAddresses",
     "Or25BlockSyncFsm",
     "Or25BmcViolationError",
@@ -111,9 +116,11 @@ __all__ = [
     "Or25FrameError",
     "Or25FrameLockFsm",
     "Or25ParityError",
+    "Or25PhaseDetector",
     "Or25PreambleError",
     "Or25QuadCdr",
     "Or25RingMonitor",
+    "PhaseDetectorOutput",
     "PreambleType",
     "bmc_decode_bytes",
     "bmc_decode_uis",
@@ -126,5 +133,7 @@ __all__ = [
     "encode_preamble",
     "load_frame_format_spec",
     "match_preamble",
+    "slip_to_ppm",
     "synthesize_quad_oversampled_stream",
+    "wrap_phase",
 ]

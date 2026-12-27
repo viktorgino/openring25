@@ -2,7 +2,7 @@
 # OpenRing25 Clocking, Digital CDR, and Timing Recovery Specification (`or25_cdr`)
 
 **Document ID:** `OR25-SPEC-CDR-001`  
-**Revision:** `1.7.0`  
+**Revision:** `1.8.0`  
 **Status:** Baseline Clean-Room Specification  
 
 ## 1. Scope and Compatibility
@@ -243,8 +243,13 @@ flowchart LR
 
 1. **Combined Frequency-Aided Phase Error ($e_\phi[n]$):**
    - A local free-running modulo-1024 reference counter `local_ui_cnt` increments once per `clk_sys` cycle.
-   - Whenever the RX Frame Lock FSM hits `ui_cnt == 7` (once per recovered frame $n$ at rate $f_s$), the phase detector captures the signed modulo-1024 phase difference wrapped to $[-512, +511]$ UIs, augmented during pull-in by the cumulative net CDR quarter-UI slip count (`count(step == 3) - count(step == 5)`) so frequency errors up to $\pm 1100\ \text{ppm}$ must pull in monotonically without cycle-slip ambiguity:
+   - Whenever the RX Frame Lock FSM hits `ui_cnt == 7` while locked (once per recovered frame $n$ at rate $f_s$), the phase detector captures the signed phase difference, wrapped to $[-512, +511]$ UIs:
      $$e_\phi[n] = \text{wrap}_{[-512, +511]}(\text{target\_offset} - \text{local\_ui\_cnt}[n])$$
+     A positive value means that the ring is ahead of the local clock or faster, so the local clock must speed up.
+   - **Slip count.** The wrapped phase error alone is ambiguous while the clocks are far apart. The detector therefore also reports the net number of quarter-UI steps of the CDR, `count(step == 3) - count(step == 5)`, over a window of `slip_frames` recovered frames. The two late steps of the wrong-phase detector (section 3.1, item 4) are not counted, because they do not come from a frequency offset. The offset of the ring from the local clock is $\text{slip} \cdot 0.25 / (1024 \cdot \text{slip\_frames})$. With the default of 1024 frames (about $21\ \text{ms}$ at $48\ \text{kHz}$) one step is $0.24\ \text{ppm}$, and $1100\ \text{ppm}$ gives about $4600$ steps. The result is a signed 16-bit value that saturates at $\pm 32767$.
+   - The first `ui_cnt == 7` after frame lock opens the first window. Loss of frame lock discards the running window.
+   - **Align.** On request, the detector moves `local_ui_cnt` at the next `ui_cnt == 7` so that the phase error becomes 0. A TimingSlave uses this once, after it has corrected the frequency and before it opens its bypass (section 6.2).
+   - **Settled.** The output is set while $|e_\phi|$ has stayed below `settle_limit` for at least `settle_frames` frames in a row (defaults in section 6.2). Loss of frame lock clears it.
    - `target_offset` centers the local TX frame launch point at the midpoint of the RX-to-TX elastic buffer.
 2. **Discrete-Time PI Controller (Updated at $f_s$, $48.0\ \text{kHz}$ or $44.1\ \text{kHz}$):**
    $$I[n] = \text{clamp}\!\left(I[n - 1] + K_i \cdot e_\phi[n],\ I_{\min},\ I_{\max}\right)$$

@@ -10,7 +10,7 @@ from enum import IntEnum
 import math
 
 from .bmc import Or25CodingError, PreambleType, match_preamble
-from .frame import FRAME_UIS, Or25Frame, Or25FrameError
+from .frame import ASSUMED_FRAME_PROFILE, FRAME_UIS, FrameWireProfile, Or25Frame, Or25FrameError
 
 
 class FrameLockState(IntEnum):
@@ -234,13 +234,18 @@ class Or25FrameLockFsm:
     """1024-UI frame synchronization state machine with flywheel and LOS watchdog."""
 
     def __init__(
-        self, k_lock: int = 3, k_loss: int = 3, los_timeout: int = 64
+        self,
+        k_lock: int = 3,
+        k_loss: int = 3,
+        los_timeout: int = 64,
+        profile: FrameWireProfile = ASSUMED_FRAME_PROFILE,
     ) -> None:
         if k_lock < 1 or k_loss < 1 or los_timeout < 2:
             raise ValueError("Invalid Or25FrameLockFsm thresholds")
         self.k_lock: int = k_lock
         self.k_loss: int = k_loss
         self.los_timeout: int = los_timeout
+        self.profile: FrameWireProfile = profile
         self.state: FrameLockState = FrameLockState.UNLOCKED
         self.frame_locked: bool = False
         self.ui_cnt: int = 0
@@ -396,6 +401,7 @@ class Or25FrameLockFsm:
                         prev_ui=self._cur_prev_ui,
                         verify_parity=False,
                         require_preamble=False,
+                        profile=self.profile,
                     )
                     return FrameLockOutput(
                         frame=decoded,
