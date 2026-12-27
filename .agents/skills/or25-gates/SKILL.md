@@ -33,17 +33,17 @@ Pass criteria: `--check` finds no missing, stale or extra file in `rtl/host/gene
 ## 3. RTL Lint, Simulation & Formal Gate
 
 ```bash
-verilator --lint-only -Wall rtl/**/*.sv
+python3 scripts/lint_rtl.py            # verilator -Wall on every module
 pytest sim/cocotb/
 sby -f sim/formal/fifo_proof.sby
 ```
 
-Pass criteria: zero lint warnings/errors (with `-Wall`, Verilator exits non-zero on any warning), all Cocotb tests match `ref_model`, and formal proof passes.
+Pass criteria: zero lint warnings/errors (with `-Wall`, Verilator exits non-zero on any warning), all Cocotb tests match `ref_model`, and formal proof passes. The Cocotb tests use Icarus Verilog and need `pip install -e ref_model`. `sim/models/lint.vlt` waives warnings for the simulation stand-ins of iCE40 cells only. Do not add RTL files to it.
 
 ## 4. FPGA Synthesis & Timing Gate (iCE40UP5K / HX4K)
 
 ```bash
-yosys -p "synth_ice40 -top or25_top -json build/or25.json" rtl/**/*.sv
+yosys -p "synth_ice40 -top or25_top -json build/or25.json" $(python3 scripts/rtl_sources.py)
 nextpnr-ice40 --up5k --package sg48 --json build/or25.json --pcf hw/pins.pcf --asc build/or25.asc --freq 49.152 --report build/timing.json
 python3 scripts/check_timing.py build/timing.json
 ```

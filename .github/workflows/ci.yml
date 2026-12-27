@@ -8,8 +8,9 @@ on:
   workflow_dispatch:
 
 env:
-  OSS_CAD_SUITE_DATE: "20250301"
-  OSS_CAD_SUITE_TAG: "2025-03-01"
+  # Keep .devcontainer/Dockerfile in step
+  OSS_CAD_SUITE_DATE: "20261226"
+  OSS_CAD_SUITE_TAG: "2026-12-26"
   # Generated register files depend on these versions. Keep .devcontainer/Dockerfile in step.
   PEAKRDL_PACKAGES: "peakrdl==1.5.0 peakrdl-regblock==1.3.1 peakrdl-cheader==1.2.0 systemrdl-compiler==1.33.0"
 
@@ -113,15 +114,17 @@ jobs:
         shell: bash
         run: |
           export PATH="/opt/oss-cad-suite/bin:${PATH}"
-          shopt -s globstar nullglob
-          sv_files=(rtl/**/*.sv)
-          verilator --lint-only -Wall "${sv_files[@]}"
+          python3 scripts/lint_rtl.py
       - name: Run Cocotb simulation tests
         if: steps.detect.outputs.has_cocotb == 'true'
         shell: bash
         run: |
-          export PATH="/opt/oss-cad-suite/bin:${PATH}"
-          python3 -m pip install --upgrade pip pytest cocotb
+          # Icarus Verilog comes from Ubuntu: the one in OSS CAD Suite brings its own C
+          # library, which does not fit the Python that cocotb starts inside the simulator.
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends iverilog
+          python3 -m pip install --upgrade pip pytest cocotb==2.1.0
+          python3 -m pip install -e ref_model
           pytest sim/cocotb/
       - name: Run SymbiYosys formal proof
         if: steps.detect.outputs.has_formal == 'true'
@@ -170,8 +173,7 @@ jobs:
         shell: bash
         run: |
           export PATH="/opt/oss-cad-suite/bin:${PATH}"
-          shopt -s globstar nullglob
-          sv_files=(rtl/**/*.sv)
+          mapfile -t sv_files < <(python3 scripts/rtl_sources.py)
           mkdir -p build
           yosys -p "synth_ice40 -top or25_top -json build/or25.json" "${sv_files[@]}"
           nextpnr-ice40 --up5k --package sg48 --json build/or25.json --pcf hw/pins.pcf --asc build/or25.asc --freq 49.152 --report build/timing.json

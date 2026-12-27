@@ -2,7 +2,7 @@
 FROM ubuntu:24.04
 
 ARG DEBIAN_FRONTEND=noninteractive
-ARG OSS_CAD_SUITE_DATE=20250301
+ARG OSS_CAD_SUITE_DATE=20261226
 ARG TARGETARCH
 
 # Base build, C++20, Python, and KiCad toolchain
@@ -20,13 +20,14 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     python3-pip \
     python3-venv \
     pkg-config \
+    iverilog \
     software-properties-common \
     && add-apt-repository -y ppa:kicad/kicad-9.0-releases \
     && apt-get update \
     && apt-get install -y --no-install-recommends kicad kicad-footprints kicad-symbols \
     && rm -rf /var/lib/apt/lists/*
 
-# Pinned OSS CAD Suite: yosys, nextpnr-ice40, icestorm, verilator, sby, yices2, z3, iverilog
+# OSS CAD Suite, version as in .github/workflows/ci.yml: yosys, nextpnr-ice40, icestorm, verilator, sby, yices2, z3, iverilog
 RUN set -eux; \
     ARCH="${TARGETARCH:-$(dpkg --print-architecture)}"; \
     case "${ARCH}" in \
@@ -48,7 +49,7 @@ RUN python3 -m venv /opt/or25-venv \
     && /opt/or25-venv/bin/pip install --no-cache-dir \
         pytest \
         pytest-cov \
-        cocotb \
+        cocotb==2.1.0 \
         peakrdl==1.5.0 \
         peakrdl-regblock==1.3.1 \
         peakrdl-cheader==1.2.0 \

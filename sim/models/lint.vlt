@@ -1,0 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// The files in sim/models are simulation stand-ins for iCE40 cells and never become hardware.
+// Lint reads them only for their ports, so warnings about them do not matter.
+// Do not add entries for files in rtl/.
+`verilator_config
+lint_off -file "*sim/models/ice40*"

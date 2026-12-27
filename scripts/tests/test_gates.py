@@ -25,6 +25,7 @@ def _load(name: str) -> ModuleType:
 check_spdx = _load("check_spdx")
 check_timing = _load("check_timing")
 gen_regs = _load("gen_regs")
+rtl_sources = _load("rtl_sources")
 
 
 # --- check_spdx ---------------------------------------------------------------------
@@ -197,3 +198,17 @@ def test_regs_check_finds_missing_stale_and_extra_files(
     rdl = regs_repo / gen_regs.RDL
     rdl.write_text(RDL_TEXT.replace("enable[0:0]", "enable[1:0]"))
     assert check() == 1
+
+
+# --- rtl_sources --------------------------------------------------------------------
+
+
+def test_rtl_sources_puts_packages_first(tmp_path: pathlib.Path) -> None:
+    for name in ("host/generated/or25_regs.sv", "host/generated/or25_regs_pkg.sv", "or25_pkg.sv",
+                 "phy/or25_cdr.sv", "phy/notes.txt"):
+        path = tmp_path / "rtl" / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.touch()
+    names = [p.relative_to(tmp_path / "rtl").as_posix() for p in rtl_sources.rtl_sources(tmp_path)]
+    assert names == ["host/generated/or25_regs_pkg.sv", "or25_pkg.sv",
+                     "host/generated/or25_regs.sv", "phy/or25_cdr.sv"]
