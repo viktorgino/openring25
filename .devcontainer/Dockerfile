@@ -21,9 +21,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     python3-venv \
     pkg-config \
     software-properties-common \
-    && add-apt-repository -y ppa:kicad/kicad-8.0-releases \
+    && add-apt-repository -y ppa:kicad/kicad-9.0-releases \
     && apt-get update \
-    && apt-get install -y --no-install-recommends kicad \
+    && apt-get install -y --no-install-recommends kicad kicad-footprints kicad-symbols \
     && rm -rf /var/lib/apt/lists/*
 
 # Pinned OSS CAD Suite: yosys, nextpnr-ice40, icestorm, verilator, sby, yices2, z3, iverilog
@@ -53,8 +53,7 @@ RUN python3 -m venv /opt/or25-venv \
         peakrdl-regblock==1.3.1 \
         peakrdl-cheader==1.2.0 \
         systemrdl-compiler==1.33.0 \
-        pyyaml \
-        skidl
+        pyyaml
 
 ENV PATH="/opt/or25-venv/bin:/opt/oss-cad-suite/bin:${PATH}"
 

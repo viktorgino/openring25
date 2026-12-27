@@ -23,7 +23,7 @@ MARKDOWN_SPECS = sorted(p.name for p in SPECS_DIR.glob("*.md") if p.name != "SOU
 
 
 # A place in a source: page, table, figure, equation, drawing code or patent numeral.
-LOCATOR = r"(?:p\. \d|(?:TX |RX )?[Tt]able|Figs?\. \d|Eq\. \d|drawing MOST-CON-\d|\(\w+(?: \w+)? \d{3}\))"
+LOCATOR = r"(?:p\. \d|(?:TX |RX )?[Tt]able|Figs?\. \d|Eq\. \d|drawing (?:MOST-CON-\d|sheet \d)|\(\w+(?: \w+)? \d{3}\))"
 
 
 def _leaves(node: Any, path: tuple[str, ...] = ()) -> Iterator[tuple[str, ...]]:

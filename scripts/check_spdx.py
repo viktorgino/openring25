@@ -37,8 +37,12 @@ SKIP_DIR_NAMES = {
 SKIP_FILE_NAMES = {
     ".gitkeep",
     ".DS_Store",
+    "fp-info-cache",
     "Thumbs.db",
 }
+
+# Files that KiCad writes for one user only. Git ignores them.
+LOCAL_EXTENSIONS = {".kicad_prl", ".lck", ".bak", ".bck"}
 
 BINARY_EXTENSIONS = {
     ".png",
@@ -128,11 +132,11 @@ def main() -> int:
                 continue
 
             rel = path.relative_to(REPO_ROOT)
-            if any(part in SKIP_DIR_NAMES for part in rel.parts[:-1]):
+            if any(part in SKIP_DIR_NAMES or part.endswith("-backups") for part in rel.parts[:-1]):
                 continue
             if path.name in SKIP_FILE_NAMES:
                 continue
-            if path.suffix.lower() in BINARY_EXTENSIONS:
+            if path.suffix.lower() in BINARY_EXTENSIONS | LOCAL_EXTENSIONS:
                 continue
 
             checked += 1

@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: CERN-OHL-S-2.0
+# OpenRing25 pinout: iCESugar v1.5 (iCE40UP5K-SG48) with the OpenRing25 PHY add-on on PMOD2.
+# hw/README.md explains the choices and the jumpers. hw/kicad/gen/board.py checks the PMOD2
+# part of this file against the schematic.
+
+# --- PHY add-on, PMOD2 (Pmod pin number in brackets) ---
+set_io fot_rx         46   # (1)  receiver data, DDR input
+set_io fot_rx_status  44   # (2)  receiver STATUS, low while light is received
+set_io i2c_sda        42   # (3)  Si5351A, open drain
+set_io fot_tx         37   # (4)  transmitter data. With SB_PLL40_2F this pin can only be an output.
+set_io rx_test        45   # (7)  optional copy of the received samples, to capture header J2
+set_io i2c_scl        43   # (8)  Si5351A, open drain
+#      spare          38   # (9)  test point TP4
+set_io clk_ref        36   # (10) 512 fs from the Si5351A. Needs SB_PLL40_2F_CORE, not _PAD.
+# Without this line nextpnr checks clk_fast against 49.152 MHz instead of 98.304 MHz.
+set_frequency clk_ref 24.576
+
+# --- Host SPI, PMOD4 header with its four jumpers removed ---
+set_io hspi_cs_n      21
+set_io hspi_sck       20   # global buffer input
+set_io hspi_mosi      19
+set_io hspi_miso      18
+set_io hspi_irq_n     47   # PMOD1, Pmod pin 10
+set_frequency hspi_sck 25
+
+# --- I2S, PMOD3, order of Pmod interface type 7 ---
+set_io i2s_lrclk      34   # (1)
+set_io i2s_sdout      31   # (2)  to a DAC
+set_io i2s_sdin       27   # (3)  from an ADC
+set_io i2s_bclk       25   # (4)
+set_io i2s_mclk       26   # (9)
+
+# --- On the iCESugar itself ---
+set_io led_red_n      40   # RGB LED, jumper J6
+set_io led_green_n    41   # RGB LED, jumper J6
+set_io uart_tx        6    # USB serial port, jumper J5
+set_io uart_rx        4    # USB serial port, jumper J5
+# Pin 35 (12 MHz clock through jumper J1) belongs to the PLL and must stay unused: remove J1.

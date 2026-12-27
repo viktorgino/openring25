@@ -2,7 +2,7 @@
 # OpenRing25 Physical Layer Specification (`or25_phy`)
 
 **Document ID:** `OR25-SPEC-PHY-001`  
-**Revision:** `1.4.0`  
+**Revision:** `1.5.0`  
 **Status:** Baseline Clean-Room Specification  
 
 ## 1. Scope and Compatibility
@@ -15,7 +15,7 @@ Status labels (`SOURCED`, `DERIVED`, `ORIGINAL`, `ASSUMED`, `CONFLICT`) and sour
 
 ## 2. Optical Medium and Link Power Budget (650 nm PMMA POF)
 
-OpenRing25 operates over 1 mm core step-index Polymethyl-Methacrylate (PMMA) Plastic Optical Fiber (POF) using a 650 nm red Resonant-Cavity Light-Emitting Diode (RCLED) transmitter and a PIN photodiode receiver with integrated transimpedance amplifier (TIA) and limiting comparator (such as the Melexis MLX75608 or an equivalent 3.3 V LVTTL/LVDS digital FOT).
+OpenRing25 operates over 1 mm core step-index Polymethyl-Methacrylate (PMMA) Plastic Optical Fiber (POF) using a 650 nm red Resonant-Cavity Light-Emitting Diode (RCLED) transmitter and a PIN photodiode receiver with integrated transimpedance amplifier (TIA) and limiting comparator with a 3.3 V LVTTL data output. The Phase 2 board uses the TE 2-2141577-1 (section 2.5).
 
 ### 2.1 Fiber and Optical Wavelength Parameters
 
@@ -64,8 +64,8 @@ Bend loss is not included in these lengths.
 ### 2.3 Electrical Interface, Duty-Cycle Distortion, and Jitter Budget
 
 1. **Logical-to-Optical Polarity Convention (`ASSUMED`):**
-   - Wire UI value `1` corresponds to FOT electrical HIGH (`3.3 V LVCMOS` or positive differential `LVDS`) and active optical emission (light ON).
-   - Wire UI value `0` corresponds to FOT electrical LOW (`0 V LVCMOS` or negative differential `LVDS`) and optical extinction (light OFF).
+   - Wire UI value `1` corresponds to FOT electrical HIGH (`3.3 V LVCMOS`) and active optical emission (light ON).
+   - Wire UI value `0` corresponds to FOT electrical LOW (`0 V LVCMOS`) and optical extinction (light OFF).
    - Because Biphase-Mark Coding encodes data in transitions and preambles appear in symmetric complementary pairs, the receiver detects and tracks both trailing polarities unambiguously.
 2. **Timing Limits:** `SP1` is the electrical input of the transmitter and `SP4` the electrical output of the receiver. The path from SP4 to the FPGA pin is not covered and can make the signal worse (`SOURCED` `OPHY25` p. 10). Unit Interval duration $T_{\text{UI}} = \frac{1}{1024 \cdot f_s}$ is $20.345\ \text{ns}$ at $f_s = 48.0\ \text{kHz}$ and $22.144\ \text{ns}$ at $f_s = 44.1\ \text{kHz}$.
 
@@ -113,6 +113,27 @@ Table headers combine the two optical contacts of a node in one connector (`SOUR
 | 4+40 | Contacts 1 and 3 are `R`, contacts 2 and 4 are `T` | `SOURCED` `HDR25` drawing MOST-CON-4-40 |
 
 Take footprints from the drawing of the header that is used, not from this table.
+
+### 2.5 Transceiver of the Phase 2 Board
+
+The board uses the TE Connectivity 2-2141577-1, a "Micropigtail 90°" made for MOST25. Transmitter, receiver and fibre connector are one shielded part, and the plug enters parallel to the board.
+
+| Item | Value | Source |
+| :--- | :--- | :--- |
+| Transceiver choice | TE 2-2141577-1 | `ORIGINAL` |
+| Pins | 1 transmitter data, 2 transmitter ground, 3 transmitter supply, 4 transmitter gain (`CONT`), 5 receiver supply, 6 receiver ground, 7 `STATUS` (`MODEout`), 8 receiver data | `SOURCED` `TE114` p. 6 |
+| Parts inside | Transmitter AFBR-1012, receiver AFBR-2012 | `SOURCED` `TECD` drawing sheet 2, note 13 |
+| Connector | 2+0 header, coding A. TE names 1418862 as an example of a matching plug. | `SOURCED` `TECD` drawing sheet 2, notes 12 and 14 |
+| Supply | 3.3 V or 5 V, each within 5% | `SOURCED` `TE108` p. 4 (voltages), `AFBR` p. 2 (tolerance) |
+| Light power at SP2 with a 13.5 kOhm gain resistor | At least $-9$ dBm | `SOURCED` `TE108` p. 4 and 5 |
+| Receivable power at SP3 | $-24.5$ to $-2$ dBm | `SOURCED` `TE108` p. 4 |
+| Where the gain resistor goes | From the gain pin to the filtered transmitter supply | `SOURCED` `OPHYAN` Fig. 3-1, p. 7; `FOTREC` p. 24 |
+| Allowed gain resistor | 13.5 to 33 kOhm | `SOURCED` `AFBR` p. 3 |
+| Load at the receiver outputs | At most 10 pF, at least 50 kOhm | `SOURCED` `AFBR` p. 6 and 7 |
+| Transmitter enters its low power mode after the data input stays low. The light is already off by then. | Within 1 ms | `SOURCED` `AFBR` p. 3 |
+| Light returns after data starts again | Within 6 ms | `SOURCED` `AFBR` p. 3 |
+
+A steady high level at the data input is not covered by these documents. The gateware must never stop with `fot_tx` high.
 
 ---
 

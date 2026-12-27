@@ -2,7 +2,7 @@
 # OpenRing25 Source Register
 
 **Document ID:** `OR25-SPEC-SRC-001`  
-**Revision:** `1.4.0`  
+**Revision:** `1.5.0`  
 
 This file defines how values in `/specs` are marked by source, and lists every document they cite.
 
@@ -36,7 +36,7 @@ Rules:
 | `OPHY25B` | The same, Addendum B, 10/2005 | Shape of the light pulse |
 | `OPHY25C` | The same, Addendum C, 05/2007 | List of the connector drawings |
 | `OCT25` | MOST Cooperation, *MOST Compliance Test of Physical Layer*, Rev. 1.0, 12/2003 | Preamble waveforms, parity |
-| `OPHYAN` | MOST Cooperation, *MOST Application Note Optical Physical Layer*, Rev. 1.0, 08/2006 | Link loss budget |
+| `OPHYAN` | MOST Cooperation, *MOST Application Note Optical Physical Layer*, Rev. 1.0, 08/2006 | Link loss budget, transceiver circuit and layout rules |
 | `HDR25` | The connector drawings that `OPHY25C` lists. Cited by drawing code. | Position of the optical contacts |
 | `SPEC30` | MOST Cooperation, *MOST Specification*, Rev. 3.0 E2, 07/2010 | Broadcast release, ring closure check. Written for faster rings, see the limits below. |
 | `POFAN` | MOST Cooperation, *Application Note POF Transfer Function*, Rev. 1.1, 11/2010 | Bandwidth and delay of the fibre |
@@ -46,9 +46,17 @@ Rules:
 | `BPHY50` | MOST Cooperation, *MOST50 bPHY Automotive Physical Layer Sub-Specification*, Rev. 1.0E1, 06/2019, and its test pattern files | Values of a faster ring, for comparison only |
 | `US8154989` | Xilinx patent, <https://patents.google.com/patent/US8154989B1/en> | Preamble types, super blocks, frame trailer |
 | `US8311174` | Xilinx patent, <https://patents.google.com/patent/US8311174B1/en> | Biphase units, frame and block synchronisation |
-| `AFBR` | Broadcom AFBR-1012/AFBR-2012 MOST transmitter and receiver data sheet, <https://static.datasheets.com/doc/6530861-broadcom-afbr-2012-ds.pdf> | MOST25 optical levels and signal timing |
+| `AFBR` | Broadcom AFBR-1012/AFBR-2012 MOST transmitter and receiver data sheet, <https://static.datasheets.com/doc/6530861-broadcom-afbr-2012-ds.pdf> | MOST25 optical levels and signal timing, ratings of the transceiver on the Phase 2 board |
 | `AES3` | AES3 / IEC 60958 preambles, <https://en.wikipedia.org/wiki/AES3> | Origin of the assumed `ALT` preamble. Not a MOST source. |
 | `ICE40UP` | Lattice iCE40 UltraPlus Family Data Sheet, FPGA-DS-02008-2.0 | PLL limits |
+| `TE108` | TE Connectivity product specification 108-94198, Rev. B, 06/2013, *Pigtail for MOST with Avago ODIN CM FOT* | Ratings of the transceiver on the Phase 2 board |
+| `TE114` | TE Connectivity application specification 114-18997, Rev. A3, 10/2011, for the same family | Its pins, mounting and soldering |
+| `TECD` | TE Connectivity customer drawing C-2141577, Rev. B2, 10/2017, *Micropigtail with AVAGO CM Elements / POF* | Which Avago parts the transceiver contains, its dimensions and hole pattern |
+| `SI5351` | Skyworks Si5351A/B/C-B Data Sheet, Rev. 1.3, 08/2021 | Clock generator limits |
+| `AN619` | Skyworks application note AN619, Rev. 0.8, *Manually Generating an Si5351 Register Map* | Divider rules and registers of the clock generator |
+| `AN551` | Skyworks application note AN551, Rev. 0.3, *Crystal Selection Guide for Si5350/51 Devices* | Crystal choice and layout |
+| `ICESUGAR` | MuseLab iCESugar schematic v1.5, 06/2020, and `src/common/io.pcf`, <https://github.com/wuxx/icesugar> | Connectors and pins of the FPGA board |
+| `PMOD` | Digilent *Pmod Interface Specification*, 10/2020 | Connector pin order |
 
 Limits of these sources:
 
@@ -63,6 +71,7 @@ Limits of these sources:
 * The preambles and the parity sense are read from an oscilloscope picture (`OCT25` Fig. 3-2). `phy_layer.md` section 5.3 gives the readings and what they do and do not show.
 * The "Physical Media Dependent Sublayer Specification" in the MOST25 archive describes the DCA line code of MOST150. Its preambles and lock rules do not apply here.
 * `US8154989` and `US8311174` describe a third party's controller. They are weaker evidence than `BOOK`.
+* `TE108` and `TE114` describe a family and do not list part numbers. They leave the electrical values to `AFBR` or to the AFBR-1013/2013 data sheet, depending on the variant (`TE108` p. 2). The TE 2-2141577-1 contains the AFBR-1012 and AFBR-2012 (`TECD` drawing sheet 2, note 13), so `AFBR` applies to it. `TECD` is a controlled document of TE. The project cites dimensions from it and does not store it.
 * `BOOK` describes some registers of commercial controllers in passing. Those passages are on the project's Red List and must not be copied into `/specs`. For this reason the control channel spec leaves out the default retry values that `BOOK` gives there. `BOOK` Fig. 5.13 is credited there to a controller data sheet, so message types are cited from the body text of p. 101 instead.
 
 ## 3. Open Questions for Real-Ring Compatibility

@@ -32,7 +32,7 @@ Before delegating tasks in parallel or across domains, define only the subagent 
 * **Tools:** `EnableWriteTools: true`
 * **Read scope:** `specs/`, public datasheets, `hw/`
 * **Write scope:** `hw/`
-* **Responsibility:** Generate schematics via `atopile` or `SKiDL`, BOMs, power budgets, pinouts (`hw/pins.pcf`), and KiCad netlists/PCBs (`SPDX-License-Identifier: CERN-OHL-S-2.0`).
+* **Responsibility:** Generate schematics with `hw/kicad/gen/board.py`, BOMs, power budgets, pinouts (`hw/pins.pcf`), and KiCad netlists/PCBs (`SPDX-License-Identifier: CERN-OHL-S-2.0`).
 
 ### 3. `or25-rtl`
 * **Tools:** `EnableWriteTools: true`
