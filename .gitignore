@@ -27,6 +27,11 @@ sim_build/
 results.xml
 *.sby_out/
 
+# Recordings of real rings can hold personal data
+recordings/
+*.sr
+*.pcap
+
 # KiCad
 *-backups/
 *.kicad_prl

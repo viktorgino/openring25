@@ -16,10 +16,10 @@ Run the relevant gates below before committing or merging any OpenRing25 task. E
 ## 1. Python Golden Model Gate
 
 ```bash
-pytest ref_model/tests --cov=or25_ref --cov-fail-under=95
+pytest ref_model/tests --cov=or25_ref --cov=or25_decode --cov-fail-under=95
 ```
 
-Pass criteria: all tests pass and coverage on `or25_ref` is at least 95%.
+Pass criteria: all tests pass and coverage on `or25_ref` and `or25_decode` is at least 95%.
 
 ## 2. Register Map Sync Gate (PeakRDL)
 

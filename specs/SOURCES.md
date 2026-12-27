@@ -76,7 +76,7 @@ Limits of these sources:
 
 ## 3. Open Questions for Real-Ring Compatibility
 
-A receive-only capture of a real MOST25 ring could answer most of these. It is planned at the end of Phase 2 (`plans/ORCHESTRATOR.md`).
+A receive-only capture of a real MOST25 ring could answer most of these. It is planned at the end of Phase 2 (`plans/ORCHESTRATOR.md`). [capture_analysis.md](capture_analysis.md) defines how to record it and which answers the decoder can give.
 
 | # | Question | Current handling | Source |
 | :---: | :--- | :--- | :--- |
