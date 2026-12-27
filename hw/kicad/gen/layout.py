@@ -334,13 +334,19 @@ def outline(b):
         b.Add(s)
 
 
-def zone(b, net, layer, box, priority=0, solid=False, name=""):
+def zone(b, net, layer, boxes, priority=0, solid=False, name=""):
+    """Fill the area that the boxes cover together. DRC does not allow two zones that overlap."""
     z = pcbnew.ZONE(b)
     z.SetLayer(layer)
     z.SetNet(net)
-    x1, y1, x2, y2 = box
-    corners = pcbnew.VECTOR_VECTOR2I([at(x1, y1), at(x2, y1), at(x2, y2), at(x1, y2)])
-    z.AddPolygon(corners)
+    area = pcbnew.SHAPE_POLY_SET()
+    for x1, y1, x2, y2 in boxes:
+        area.NewOutline()
+        for corner in (at(x1, y1), at(x2, y1), at(x2, y2), at(x1, y2)):
+            area.Append(corner)
+    area.Simplify()
+    assert area.OutlineCount() == 1, f"the boxes of {name} do not form one area"
+    z.AddPolygon(area.Outline(0))
     z.SetAssignedPriority(priority)
     z.SetLocalClearance(mm(0.2))
     z.SetMinThickness(mm(0.2))
@@ -374,7 +380,7 @@ def route(b, s, nets, parts):
     for net, boxes in AREAS.items():
         for x1, y1, x2, y2 in boxes:
             r.add_box(net, {0}, (x1 + x2) / 2, (y1 + y2) / 2, x2 - x1, y2 - y1)
-            zone(b, nets[net], pcbnew.F_Cu, (x1, y1, x2, y2), 5, True, net)
+        zone(b, nets[net], pcbnew.F_Cu, boxes, 5, True, net)
     planes = [n for n, _, _ in ROUTES].index("CLK_REF")
     for net, width, bottom in ROUTES[:planes]:
         r.connect(net, width, pads[net], bottom)
@@ -550,8 +556,8 @@ def main():
     inner = (X1 + 0.3, Y1 + 0.3, X2 - 0.3, Y2 - 0.3)
     for layer, name in ((pcbnew.F_Cu, "GND top"), (pcbnew.In1_Cu, "GND plane"), (pcbnew.In2_Cu, "GND inner"),
                         (pcbnew.B_Cu, "GND bottom")):
-        zone(b, nets["GND"], layer, inner, 0, name=name)
-    zone(b, nets["+3V3"], pcbnew.In2_Cu, (inner[0], inner[1], PLANE_33V_X2, inner[3]), 1, name="3V3 plane")
+        zone(b, nets["GND"], layer, [inner], 0, name=name)
+    zone(b, nets["+3V3"], pcbnew.In2_Cu, [(inner[0], inner[1], PLANE_33V_X2, inner[3])], 1, name="3V3 plane")
     title = b.GetTitleBlock()
     title.SetTitle(s.title)
     title.SetRevision("A")

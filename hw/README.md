@@ -160,7 +160,7 @@ kicad-cli pcb drc --schematic-parity --severity-all --exit-code-violations hw/ki
 "C:/Program Files/KiCad/9.0/bin/python.exe" hw/kicad/gen/layout.py FOOTPRINT_DIR
 ```
 
-The board holds the footprints of the KiCad 9.0.9 library, the version that CI uses. KiCad changes its library between releases. With another version, DRC reports `lib_footprint_mismatch` for most parts and nothing else. Then use KiCad 9.0.9, or a copy of its [footprint library](https://gitlab.com/kicad/libraries/kicad-footprints/-/tree/9.0.9): give that folder to `layout.py` and `board.py`, and set `KICAD9_FOOTPRINT_DIR` to it for `kicad-cli`.
+Use KiCad 9.0.9 for `layout.py` and DRC, the version that CI uses. Both the program and its [footprint library](https://gitlab.com/kicad/libraries/kicad-footprints/-/tree/9.0.9) matter: with another library, DRC reports `lib_footprint_mismatch` for most parts, and an older program does not find everything that 9.0.9 finds.
 
 ERC cannot see swapped signals or wrong values. The netlist check only proves that the drawing equals `board.py`. The tests in [scripts/tests/test_hw.py](../scripts/tests/test_hw.py) hold a second list of the connections, so a change to `board.py` needs a change there too. A person still has to compare both with the data sheets.
 
