@@ -50,6 +50,17 @@ Open this repository in a VS Code Dev Container (`.devcontainer/devcontainer.jso
 - **Hardware:** `kicad` / `kicad-cli`
 - **C++20 Driver:** `cmake`, `ninja`, `g++`, `clang++`, `tshark`
 
+## Decoding a Logic Analyser Recording
+
+`or25_decode` needs no FPGA, only the PHY add-on and a logic analyser with at least 200 MHz. It decodes the recording, and tells which of the open questions about the ring it answers:
+
+```bash
+python3 -m pip install -e ref_model
+python3 -m or25_decode ring.sr --channel RX --pcap ring.pcap
+```
+
+It reads files of sigrok, PulseView and Saleae Logic 2, and VCD. How to record is in [specs/capture_analysis.md](specs/capture_analysis.md), how to connect the analyser in [hw/README.md](hw/README.md). It has been tested only with made-up recordings, not with a real ring. Recordings can hold personal data, so keep them out of the repository; the folder `recordings/` is ignored by git.
+
 ## Listening to a Ring
 
 `or25_sniff` runs on a Linux computer with an SPI port, such as a Raspberry Pi. It never sends light. It writes a file for Wireshark, or sends it there directly:

@@ -21,7 +21,7 @@ dev = [
 
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["or25_ref*"]
+include = ["or25_ref*", "or25_decode*"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
