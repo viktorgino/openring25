@@ -207,6 +207,8 @@ The Orchestrator tracks progress by checking off these milestones sequentially. 
 
 ### Phase 5: Hardware-in-the-Loop (HIL) & Real-World Ring Validation
 
+The steps and pass limits are in `hw/TEST_PLAN.md`. The second item cannot be completed as written before the gateware can send on the control channel.
+
 * \[ \] Optical self-loopback test (1 mm POF patchcord) verifying eye diagram and zero bit errors.
 * \[ \] 2-node ring test (Board A = Timing Master, Board B = Timing Slave) streaming 48 kHz I2S audio + continuous control traffic.
 * \[ \] Passive optical tap test of the finished receiver on a live automotive MOST25 ring (RX-only) to confirm preamble lock and control-frame decoding in the FPGA.

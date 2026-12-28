@@ -111,7 +111,7 @@ void ClockChip::update_frequency() {
 
 // ---- Board ----
 
-Board::Board() : top_(std::make_unique<Vor25_top>()) {
+Board::Board() : context_(std::make_unique<VerilatedContext>()), top_(std::make_unique<Vor25_top>(context_.get())) {
     top_->hspi_cs_n = 1;
     top_->fot_rx_status = 1;
     top_->i2c_scl = top_->i2c_sda = 1;
@@ -120,13 +120,24 @@ Board::Board() : top_(std::make_unique<Vor25_top>()) {
     run(20 * kUs);  // the reset after the configuration
 }
 
-Board::~Board() = default;
+Board::~Board() {
+    dark();
+    if (sink_) sink_->dark();
+}
 
 bool Board::irq() const { return !top_->hspi_irq_n; }
 
-void Board::run(double duration) { run_until(now_ + duration); }
-
+/// No board gets ahead of the light that it hears.
 void Board::run_until(double time) {
+    while (source_ && source_ != this && now_ < time) {
+        const double next = std::min(time, now_ + delay_);
+        source_->run_until(next - delay_);
+        advance(next);
+    }
+    if (now_ < time) advance(time);
+}
+
+void Board::advance(double time) {
     auto& root = *top_->rootp;
     follow_chip();
     while (true) {
@@ -158,7 +169,7 @@ void Board::fast_edge() {
     // Keep the phase and never fall back into the time before the lock
     edges_ = edges_ + 1 == kLockEdges + 8 ? kLockEdges : edges_ + 1;
     fast_next_ += 1e12 / chip.frequency() / 8;
-    top_->fot_rx = light_level();
+    top_->fot_rx = light_level() != (now_ < wrong_until_);
     top_->i2s_sdin = microphone_;
 }
 
@@ -187,7 +198,7 @@ void Board::evaluate() {
     if (top_->fot_tx != tx_level_) {
         tx_level_ = top_->fot_tx;
         was_lit_ = true;
-        if (loop_delay_ > 0) loop_edges_.push_back(now_ + loop_delay_);
+        if (sink_) sink_->edges_ahead_.push_back(now_ + sink_->delay_);
     }
     if (top_->i2s_bclk != bclk_) {
         bclk_ = top_->i2s_bclk;
@@ -217,29 +228,33 @@ void Board::play(std::span<const std::uint64_t> uis, double frame_rate) {
     ui_ = 1e12 / (kFrameUis * frame_rate);
 }
 
-void Board::close_ring(double delay) {
+void Board::listen_to(Board& source, double delay) {
     dark();
-    loop_delay_ = delay;
-    loop_level_ = tx_level_;
+    if (source.sink_) source.sink_->dark();
+    source_ = &source;
+    source.sink_ = this;
+    delay_ = delay;
+    heard_level_ = source.tx_level_;
 }
 
 void Board::dark() {
     uis_.clear();
-    loop_edges_.clear();
-    loop_delay_ = 0;
-    loop_last_ = -kMs;
+    edges_ahead_.clear();
+    if (source_) source_->sink_ = nullptr;
+    source_ = nullptr;
+    last_edge_ = -kMs;
 }
 
-bool Board::has_light() const { return !uis_.empty() || now_ - loop_last_ < 5 * kUs; }
+bool Board::has_light() const { return !uis_.empty() || now_ - last_edge_ < 5 * kUs; }
 
 bool Board::light_level() {
-    if (loop_delay_ > 0) {
-        while (!loop_edges_.empty() && loop_edges_.front() <= now_) {
-            loop_last_ = loop_edges_.front();
-            loop_level_ = !loop_level_;
-            loop_edges_.pop_front();
+    if (source_) {
+        while (!edges_ahead_.empty() && edges_ahead_.front() <= now_) {
+            last_edge_ = edges_ahead_.front();
+            heard_level_ = !heard_level_;
+            edges_ahead_.pop_front();
         }
-        return loop_level_;
+        return heard_level_;
     }
     if (uis_.empty()) return false;
     const auto count = static_cast<std::uint64_t>((now_ - light_begin_) / ui_);

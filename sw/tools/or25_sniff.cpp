@@ -15,6 +15,7 @@
 #include <string_view>
 #include <thread>
 
+#include "names.hpp"
 #include "openring25/spidev.hpp"
 #include "sniffer.hpp"
 
@@ -111,19 +112,7 @@ std::optional<Options> read_options(int argc, char** argv) {
     return options;
 }
 
-const char* explain(Error error) {
-    switch (error) {
-        case Error::bus: return "the SPI transfer failed";
-        case Error::wrong_device: return "no OpenRing25 board answers";
-        case Error::wrong_version: return "the gateware has another register version";
-        case Error::not_accepted: return "a register does not keep its value";
-        case Error::clock_fault: return "the clock chip of the board does not answer";
-        case Error::timeout: return "the clock of the board does not start";
-        default: return "internal error";
-    }
-}
-
-const char* name(State state) {
+const char* state_name(State state) {
     switch (state) {
         case State::clock: return "waiting for the clock";
         case State::searching: return "no frames";
@@ -197,12 +186,12 @@ int main(int argc, char** argv) {
         error = sniffer.step();
         if (error == Error::none && sniffer.report().state != shown) {
             shown = sniffer.report().state;
-            std::fprintf(stderr, "%s, %s kHz\n", name(shown), sniffer.report().rate == Rate::khz_48 ? "48" : "44.1");
+            std::fprintf(stderr, "%s, %s kHz\n", state_name(shown), tools::name(sniffer.report().rate));
         }
         out.flush();
         std::this_thread::sleep_for(milliseconds(1));
     }
-    if (error != Error::none) std::fprintf(stderr, "or25_sniff: %s\n", explain(error));
+    if (error != Error::none) std::fprintf(stderr, "or25_sniff: %s\n", tools::explain(error));
     if (!out) std::fputs("or25_sniff: the output cannot be written any more\n", stderr);
     print_summary(sniffer);
     return error == Error::none && out ? 0 : 1;

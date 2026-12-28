@@ -28,6 +28,7 @@ from or25_ref import (
     Or25FrameBuffer,
     Or25FrameLockFsm,
     Or25RingMonitor,
+    Or25TestPattern,
     SlotMap,
     filler_frame,
     forward_frame,
@@ -226,7 +227,7 @@ def difference(got: Uis, wanted: Sequence[Uis], prev: int, profile: FrameWirePro
 
 def master_frames(
     count: int, *, master_bd: int, n_stable: int = 4096, uis: Uis = (), first: float = 0.0, latency: float = 20.0,
-    audio: Audio | None = None, profile: FrameWireProfile = ASSUMED_FRAME_PROFILE,
+    audio: Audio | None = None, pattern: bool = False, profile: FrameWireProfile = ASSUMED_FRAME_PROFILE,
 ) -> list[Or25Frame]:
     """Frames of a master from the start of sending on.
 
@@ -235,6 +236,7 @@ def master_frames(
     """
     fsm, monitor, buffer = Or25FrameLockFsm(profile=profile), Or25RingMonitor(n_stable), Or25FrameBuffer()
     fsm.push_ui(0)
+    source = Or25TestPattern()
     place = 0
     frames = []
     for number in range(count):
@@ -247,6 +249,8 @@ def master_frames(
                     good = out.frame is not None and out.parity_ok
                     buffer.push_frame(out.frame.shared_payload if good else None, monitor.boundary_descriptor)
         payload = bytearray(buffer.tick(monitor.boundary_descriptor) or bytes(60))
+        if pattern:
+            payload = bytearray(source.next_bytes(60))
         if audio:
             for n, (_, value) in audio.inserts(number, monitor.boundary_descriptor).items():
                 payload[n - 1] = value

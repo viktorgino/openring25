@@ -45,7 +45,7 @@ addrmap or25_regs {
     reg {
         default sw = r;
         default hw = na;
-        field { desc = "Goes up with changes that old host software may ignore"; } minor[15:0] = 16'd0;
+        field { desc = "Goes up with changes that old host software may ignore"; } minor[15:0] = 16'd1;
         field { desc = "Goes up with changes that break old host software"; } major[31:16] = 16'd1;
     } VERSION @ 0x004;
 
@@ -60,6 +60,7 @@ addrmap or25_regs {
         field { desc = "Role of the node"; encode = node_role_e; } role[5:4] = 0;
         field { desc = "A slave sends although it gets no light"; } wake[6:6] = 0;
         field { desc = "Boundary descriptor a master sends on a closed ring. Below 6: ring not closed."; } master_bd[11:8] = 4'd4;
+        field { desc = "A master sends a test pattern, not the payload from the ring. Since version 1.1."; } test_pattern[12:12] = 0;
     } CORE_CTRL @ 0x010;
 
     reg {

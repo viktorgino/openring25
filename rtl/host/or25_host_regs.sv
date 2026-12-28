@@ -19,6 +19,7 @@ module or25_host_regs (
     output wire  [1:0]  core_ctrl_role,
     output wire         core_ctrl_wake,
     output wire  [3:0]  core_ctrl_master_bd,
+    output wire         core_ctrl_test_pattern,
     output wire         capture_ctrl_streaming,
     output wire         capture_ctrl_packet,
     output wire         capture_ctrl_control,
@@ -200,6 +201,7 @@ module or25_host_regs (
     assign core_ctrl_role = settings.CORE_CTRL.role.value;
     assign core_ctrl_wake = settings.CORE_CTRL.wake.value;
     assign core_ctrl_master_bd = settings.CORE_CTRL.master_bd.value;
+    assign core_ctrl_test_pattern = settings.CORE_CTRL.test_pattern.value;
     assign capture_ctrl_streaming = settings.CAPTURE_CTRL.streaming.value;
     assign capture_ctrl_packet = settings.CAPTURE_CTRL.packet.value;
     assign capture_ctrl_control = settings.CAPTURE_CTRL.control.value;

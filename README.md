@@ -73,6 +73,21 @@ wireshark -X lua_script:sw/wireshark/openring25.lua ring.pcap
 
 What the driver does, and what it cannot do yet, is in [specs/host_driver.md](specs/host_driver.md). It has been tested only against the simulated gateware, not on a board.
 
+## Testing Boards
+
+`or25_bringup` starts one or more boards, counts errors for minutes or hours, and writes a report. It is built together with `or25_sniff`:
+
+```bash
+sw/build/tools/or25_bringup --check --listen /dev/spidev0.0     # SPI port and clock, no light
+sw/build/tools/or25_bringup --only-openring25 --master /dev/spidev0.0 --time 10m     # own light back
+sw/build/tools/or25_bringup --only-openring25 --master /dev/spidev0.0 --slave /dev/spidev0.1 \
+    --audio --time 8h --report ring.md
+```
+
+`--only-openring25` confirms that every node on the ring is an OpenRing25 node. Never use it on a ring with other devices. What counts as an error, and when a test has passed, is in [specs/bring_up.md](specs/bring_up.md). The program has been tested only against the simulated gateware, not on a board.
+
+[hw/TEST_PLAN.md](hw/TEST_PLAN.md) leads step by step from the bare board to a tested ring, and says how to load the FPGA.
+
 ## CI Gates
 
 Every pull request and push to `main` runs the automated verification gates defined in [.github/workflows/ci.yml](.github/workflows/ci.yml):

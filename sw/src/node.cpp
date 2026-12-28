@@ -16,6 +16,7 @@ constexpr bool within(std::uint32_t value, std::uint32_t low, std::uint32_t high
 bool valid(const Settings& s) {
     const std::uint32_t n_cdr = s.cdr.get(CdrLimits::n_cdr);
     return (s.rate != Rate::automatic || s.role == Role::listener) && (!s.wake || s.role == Role::slave) &&
+           (!s.test_pattern || s.role == Role::master) &&
            s.trim >= -kTrimLimit && s.trim <= kTrimLimit && s.loop.get(ClockCtrl::fast_kp) <= 8 &&
            s.loop.get(ClockCtrl::narrow_kp) <= 8 && (n_cdr == 4 || n_cdr == 8 || n_cdr == 16) &&
            within(s.cdr.get(CdrLimits::n_viol), 8, 31) && s.lock.get(LockLimits::k_lock) >= 1 &&
@@ -44,10 +45,10 @@ Error Node::start(const Settings& settings, std::uint32_t now_ms) {
     if (!valid(settings)) return Error::bad_argument;
     if (sends && settings.permit != TxPermit::only_openring25_nodes) return Error::not_permitted;
     state_ = State::stopped;
-    if (const Error error = identify(sends); error != Error::none) return error;
+    if (const Error error = identify(settings); error != Error::none) return error;
 
     ctrl_ = Value<CoreCtrl>().set(CoreCtrl::role, role_bits(settings.role)).set(CoreCtrl::wake, settings.wake);
-    ctrl_.set(CoreCtrl::master_bd, kOpenRing);
+    ctrl_.set(CoreCtrl::master_bd, kOpenRing).set(CoreCtrl::test_pattern, settings.test_pattern);
     clock_ = settings.loop;
     clock_.set(ClockCtrl::rate_48k, settings.rate == Rate::khz_48);
     clock_.set(ClockCtrl::track, settings.role != Role::master);
@@ -67,7 +68,7 @@ Error Node::start(const Settings& settings, std::uint32_t now_ms) {
     return Error::none;
 }
 
-Error Node::identify(bool sends) {
+Error Node::identify(const Settings& settings) {
     const auto id = bus_.read<Id>();
     if (!id.ok()) return id.error();
     if (id.value() != Value<Id>()) return Error::wrong_device;
@@ -76,8 +77,10 @@ Error Node::identify(bool sends) {
     if (version.value().get(Version::major_version) != Value<Version>().get(Version::major_version)) {
         return Error::wrong_version;
     }
+    if (settings.test_pattern && version.value().get(Version::minor_version) < 1) return Error::wrong_version;
     const auto status = bus_.read<CoreStatus>();
     if (!status.ok()) return status.error();
+    const bool sends = settings.role != Role::listener;
     return sends && !status.value().get(CoreStatus::tx_allowed) ? Error::no_transmitter : Error::none;
 }
 

@@ -271,6 +271,15 @@ TEST_CASE("other devices are refused") {
     device.memory[Id::number] = Id::reset;
     device.memory[Version::number] = 2u << 16;
     CHECK(node.start({}, 0) == Error::wrong_version);
+    Settings pattern;
+    pattern.role = Role::master;
+    pattern.permit = TxPermit::only_openring25_nodes;
+    pattern.test_pattern = true;
+    device.memory[CoreStatus::number] = 1u << 2;  // tx_allowed
+    device.memory[Version::number] = 1u << 16;
+    CHECK(node.start(pattern, 0) == Error::wrong_version);
+    device.memory[Version::number] = 1u << 16 | 1;
+    CHECK(node.start(pattern, 0) == Error::none);
     device.memory[Version::number] = 1u << 16 | 7;
     CHECK(node.start({}, 0) == Error::none);
 }

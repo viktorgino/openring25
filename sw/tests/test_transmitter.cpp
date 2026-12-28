@@ -103,6 +103,27 @@ TEST_CASE("a master closes its ring and puts audio into the frames") {
     CHECK_FALSE(bench.node.bus().read<CoreStatus>().value().get(CoreStatus::frame_locked));
 }
 
+TEST_CASE("only a master with new gateware sends the test pattern") {
+    Bench bench;
+    bench.board.close_ring(700 * kNs);
+    Settings settings = sender(Role::slave);
+    settings.test_pattern = true;
+    CHECK(bench.node.start(settings, bench.board.now_ms()) == Error::bad_argument);
+    settings.role = Role::master;
+    REQUIRE(bench.node.start(settings, bench.board.now_ms()) == Error::none);
+    bench.until(State::locked, 50);
+    CHECK(bench.node.bus().read<CoreCtrl>().value().get(CoreCtrl::test_pattern));
+    bench.wait(2);
+    std::size_t frames = 0;
+    REQUIRE(bench.node.read_frames([&](const FrameRecord& record) {
+        frames += std::any_of(record.unsplit.begin(), record.unsplit.end(), [](std::uint8_t byte) { return byte != 0; });
+    }) == Error::none);
+    CHECK(frames > 40);
+    settings.test_pattern = false;
+    REQUIRE(bench.node.start(settings, bench.board.now_ms()) == Error::none);
+    CHECK_FALSE(bench.node.bus().read<CoreCtrl>().value().get(CoreCtrl::test_pattern));
+}
+
 TEST_CASE("a slave follows the ring and passes its frames on") {
     Bench bench;
     Settings settings = sender(Role::slave);

@@ -257,10 +257,15 @@ package or25_regs_pkg;
     } or25_regs__CORE_CTRL__master_bd__out_t;
 
     typedef struct packed {
+        logic value;
+    } or25_regs__CORE_CTRL__test_pattern__out_t;
+
+    typedef struct packed {
         or25_regs__CORE_CTRL__run__out_t run;
         or25_regs__CORE_CTRL__role__out_t role;
         or25_regs__CORE_CTRL__wake__out_t wake;
         or25_regs__CORE_CTRL__master_bd__out_t master_bd;
+        or25_regs__CORE_CTRL__test_pattern__out_t test_pattern;
     } or25_regs__CORE_CTRL__out_t;
 
     typedef struct packed {

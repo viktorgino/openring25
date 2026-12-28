@@ -161,6 +161,9 @@ def placements(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> dict[
     def run(command: list[str], **_: Any) -> subprocess.CompletedProcess[str]:
         if command[0] == "yosys":
             return subprocess.CompletedProcess(command, 0)
+        if command[0] == "icepack":
+            (tmp_path / command[2]).write_text((tmp_path / command[1]).read_text())
+            return subprocess.CompletedProcess(command, 0)
         asc = tmp_path / command[command.index("--asc") + 1]
         allow_tx, seed = int(asc.stem[-1]), int(command[command.index("--seed") + 1])
         assert command[command.index("--freq") + 1] == "49.152"
@@ -180,16 +183,18 @@ def test_build_takes_the_first_seed_that_meets_timing(
     slow = _report(f_to_s_ns=11.0)  # nextpnr itself does not see this
     placements.update({(1, 1): (0, slow), (1, 2): (1, _report())})
     assert build_fpga.main([], root=tmp_path) == 0
-    assert (tmp_path / "build" / "or25_tx0.asc").read_text() == "seed 1"
-    assert (tmp_path / "build" / "or25_tx1.asc").read_text() == "seed 3"
+    assert (tmp_path / "build" / "or25_tx0.bin").read_text() == "seed 1"
+    assert (tmp_path / "build" / "or25_tx1.bin").read_text() == "seed 3"
 
 
 def test_build_fails_and_leaves_no_bitstream_if_no_seed_meets_timing(
     tmp_path: pathlib.Path, placements: dict[tuple[int, int], Any]
 ) -> None:
+    assert build_fpga.main([], root=tmp_path) == 0  # its image must not stay
     placements.update({(0, seed): (0, _report(fast_constraint=49.152)) for seed in (1, 2)})
     assert build_fpga.main(["--seeds", "2"], root=tmp_path) == 1
     assert not (tmp_path / "build" / "or25_tx0.asc").exists()
+    assert not (tmp_path / "build" / "or25_tx0.bin").exists()
 
 
 def test_build_fails_without_a_report(

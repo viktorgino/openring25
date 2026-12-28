@@ -48,6 +48,7 @@ struct Settings {
     Rate rate = Rate::khz_44_1;
     TxPermit permit = TxPermit::none;
     bool wake = false;  // a slave sends although it gets no light
+    bool test_pattern = false;  // a master sends it in place of the payload from the ring
 
     Value<CaptureCtrl> capture{};  // which parts of the frames to record
     bool control_blocks = false;
@@ -136,7 +137,7 @@ public:
 private:
     enum class TxStep : std::uint8_t { none, turned_off, map_written };
 
-    Error identify(bool sends);
+    Error identify(const Settings& settings);
     Error write_settings(const Settings& settings);
     Error follow(const Report& report, std::uint32_t now_ms);
     Error change_tx_slots(std::uint32_t now_ms);

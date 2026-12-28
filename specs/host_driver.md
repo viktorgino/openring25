@@ -56,7 +56,7 @@ Each function that can fail returns one of these. After an error the driver chan
 | :--- | :--- |
 | `bus` | The transport reported a failure |
 | `wrong_device` | `ID` has another value. This also covers a missing board, which reads as all 0 or all 1. |
-| `wrong_version` | `VERSION.major` is not 1. A higher `minor` is accepted. |
+| `wrong_version` | `VERSION.major` is not 1, or the test pattern is wanted and `minor` is 0. A higher `minor` is accepted. |
 | `bad_argument` | A setting is out of its range. Nothing was written. |
 | `not_accepted` | A register did not read back as it was written |
 | `wrong_state` | The call does not fit the state of the node, for example a change of the slots while it is stopped. Nothing was written. |
@@ -119,6 +119,7 @@ Then `poll` leads the node through these states. It must be called at least ever
 
 - **Frame rate.** The caller gives 44.1 or 48 kHz. A listener can also use `automatic`: if there is light but no frame lock for 50 ms after the clock is ready, the driver changes to the other rate and waits again. It keeps a rate once frame lock was reached, until the next `start`.
 - **Closing the ring as master.** `start` always sets `master_bd` to 4, which means "not closed" (`phy_layer.md` section 6.4). The caller sets a valid value with `close_ring`, which takes 6 to 15 and is refused unless `lock_stable` is 1 in a role of master. The gateware cannot check yet that the frames it gets back are its own (`gateware.md` section 8.2), so the caller must know that there is no other TimingMaster.
+- **Test pattern.** A master can send the pattern of `gateware.md` section 8.2 in place of the payload that comes back from the ring. Other roles refuse the setting with `bad_argument`.
 
 ## 7. Audio Slots
 
@@ -201,5 +202,6 @@ The sniffer tool `or25_sniff` in `sw/tools` writes a pcap file with the link typ
 - The unit tests run the driver against `or25_top`, compiled with Verilator, through its SPI pins. A stand-in for the clock chip answers on I2C and makes `clk_ref`. Nothing in the test reaches into the gateware to change it.
 - The transport of the simulation keeps to the time limits of `host_interface.md` section 2, at their shortest values.
 - What the ring sends to `fot_rx` comes from the reference model, so the driver is not tested against its own idea of a frame.
+- The program for real boards, [bring_up.md](bring_up.md), runs on a simulated loop and on a simulated ring of two boards. Light with errors and missing fibres must show up in its report.
 - The sniffer records the simulated ring, and its file is compared with the frames of the reference model. The dissector is tested with `tshark` on records of the reference model.
 - Failures of the bus, a wrong device and full or damaged FIFOs are tested with a transport made for the test, because the gateware does not produce them.

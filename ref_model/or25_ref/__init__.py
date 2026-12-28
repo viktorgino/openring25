@@ -83,6 +83,7 @@ from .frame import (
     Or25ParityError,
     compute_frame_parity,
 )
+from .pattern import Or25TestPattern, pattern_errors
 from .pfd import Or25PhaseDetector, PhaseDetectorOutput, slip_to_ppm, wrap_phase
 from .ring import LOCK_STABLE_FRAMES, Or25RingMonitor
 from .spec_loader import DEFAULT_FRAME_SPEC_PATH, load_frame_format_spec
@@ -140,6 +141,7 @@ __all__ = [
     "Or25PreambleError",
     "Or25QuadCdr",
     "Or25RingMonitor",
+    "Or25TestPattern",
     "PhaseDetectorOutput",
     "PreambleType",
     "SlotMap",
@@ -159,6 +161,7 @@ __all__ = [
     "forward_frame",
     "load_frame_format_spec",
     "match_preamble",
+    "pattern_errors",
     "place_slots",
     "slip_to_ppm",
     "synthesize_quad_oversampled_stream",
